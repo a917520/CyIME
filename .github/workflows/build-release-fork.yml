@@ -8,6 +8,17 @@ on:
   push:
     branches:
       - feat/bilingual-dual-row-input
+    paths:
+      - 'app/**'
+      - 'plugin-core/**'
+      - 'plugins/**'
+      - 'store/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
   repository_dispatch:
     types: [upstream-synced]
   workflow_dispatch:
