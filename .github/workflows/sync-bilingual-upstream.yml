@@ -1,8 +1,8 @@
 name: Sync upstream into bilingual branch
 
-# 这个工作流放在 fork 的默认分支 main 上。
-# 首次手动运行：从 main（官方 main + 补丁文件）创建 feat/bilingual-dual-row-input 功能分支并应用补丁。
-# 以后定时/手动运行：把 Cyletix/CyIME 的 main 合并进这个功能分支并推送（有冲突则失败、不推送）。
+# 这个工作流放在 fork 的默认分支（feat/bilingual-dual-row-input）。
+# 定时/手动运行：把 Cyletix/CyIME 的 main 合并进 feat/bilingual-dual-row-input 并推送；
+# 有冲突则失败、不推送。有新改动推送后，用 repository_dispatch 通知“Build and Release YuQiao APK”构建发布。
 on:
   schedule:
     - cron: "0 18 * * *" # 每天 UTC 18:00 = 北京时间 02:00
@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: sync-bilingual-upstream
@@ -19,10 +20,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout fork main
+      - name: Checkout fork feature branch
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: feat/bilingual-dual-row-input
           fetch-depth: 0
 
       - name: Configure git
@@ -36,24 +37,27 @@ jobs:
           git remote add upstream https://github.com/Cyletix/CyIME.git 2>/dev/null || git remote set-url upstream https://github.com/Cyletix/CyIME.git
           git fetch upstream main --prune --tags
 
-      - name: Create feature branch once from main and apply patch
-        run: |
-          set -euo pipefail
-          if git show-ref --verify --quiet refs/remotes/origin/feat/bilingual-dual-row-input; then
-            echo "Feature branch already exists; skip initial migration."
-            exit 0
-          fi
-          git switch -c feat/bilingual-dual-row-input
-          git apply --whitespace=nowarn bilingual-on-upstream.patch
-          git rm -f bilingual-on-upstream.patch
-          git add -A
-          git commit -m "feat: bilingual dual-row input and online translation memory"
-          git push origin feat/bilingual-dual-row-input
-
       - name: Merge upstream main into feature branch and push
+        id: merge
         run: |
           set -euo pipefail
           git fetch origin --prune '+refs/heads/*:refs/remotes/origin/*'
           git switch -C feat/bilingual-dual-row-input origin/feat/bilingual-dual-row-input
+          before=$(git rev-parse HEAD)
           git merge --no-ff upstream/main -m "chore: sync upstream main"
-          git push origin feat/bilingual-dual-row-input
+          after=$(git rev-parse HEAD)
+          if [ "$before" != "$after" ]; then
+            git push origin feat/bilingual-dual-row-input
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No upstream changes; skip push/dispatch."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger fork APK build and release
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # GITHUB_TOKEN 推送的 push 事件不会再触发其他 workflow，用 repository_dispatch 显式通知。
+          gh api --method POST "repos/${{ github.repository }}/dispatches" -f event_type=upstream-synced
