@@ -115,9 +115,12 @@ jobs:
 
       - name: Build signed release APK
         run: |
+          # 上游离线翻译库（libcytranslate）在 models release 暂缺当前哈希的资源；
+          # 修改版仓库在 app/src/main/jniLibs/arm64-v8a 带了预编译副本，跳过下载校验任务。
           ./gradlew assembleRelease --no-daemon \
             -PversionName="${{ steps.version.outputs.name }}" \
-            -PversionCode="${{ steps.version.outputs.code }}"
+            -PversionCode="${{ steps.version.outputs.code }}" \
+            -x prepareOfflineTranslateLibraries
 
       - name: Collect versioned APKs
         id: collect
@@ -155,7 +158,7 @@ jobs:
             - 修改内容：双语双栏候选与译文上划/长按输出、离线词典/插件翻译/词典+插件、英/日/韩译文、翻译延迟/前 N 词设置、在线翻译自学习词库（语言方向+模型区分，可改名/搜索/编辑/多行添加/导入导出）、关于页来源声明。
             - 安装包使用修改版自己的包名 `com.yuqiao.ime` 与独立签名；与原版 CyIME 包名不同，不能相互覆盖。
             - 更新说明与源码：https://github.com/a917520/CyIME
-          files: dist/*.apk
+          files: dist/YuQiao-${{ steps.version.outputs.name }}-arm64-v8a.apk
           overwrite: true
           draft: false
           prerelease: false
