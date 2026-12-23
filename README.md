@@ -1,70 +1,16 @@
-<h1 align="center">CyIME</h1>
+# 语桥输入法（YuQiao IME）
 
-<p align="center">
-  <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a>
-</p>
+**语桥输入法** 是基于 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 的非官方双语双栏修改版，遵循 GNU GPLv3，原项目作者及贡献者保留其版权。本仓库（<https://github.com/a917520/CyIME>）不是官方仓库，不代表原作者发布。
 
-> [!NOTE]
-> **语桥输入法（YuQiao IME）· 非官方修改版（Fork）**
->
-> - **来源**：基于 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 的 `main`（`d989f28`）修改，非官方发布，不代表原作者；上游作者与贡献者保留其版权。本修改版同样按 **GPLv3** 提供源码，并保留上游的 [AI 使用声明](AI-NOTICE.md)。官方下载请到 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases)。
-> - **本修改版身份**：应用名 **语桥输入法**（YuQiao IME），包名 `com.yuqiao.ime`，使用独立的 release 签名与独立版本号（`基础版本.构建号`，例如 `1.16.13.1`），不与官方 CyIME 共用包名或签名，可并存安装、数据不自动继承。
-> - **双语双栏输入**：中文候选上方显示译文气泡、下方显示中文；点按上屏中文，在候选上向上滑（或展开「更多候选」页时长按）上屏译文。译文来源支持离线词典 / 插件翻译 / 词典 + 插件翻译；译文语言支持 English、日本語、한국어。展开候选也显示译文；模型翻译有可调启动延迟（0–1000 毫秒，默认 300），每次最多翻译前 N 个词（默认 20，可调 5–50）。
-> - **在线翻译自学习词库**：在线翻译返回译文时自动记录（不需要等输出），按语言方向 + 在线模型区分；查询最优先且无延迟。支持改名（仅显示别名，不影响模型标识和学习路径）、搜索、编辑原文/译文/语言、多行手动添加自定义词汇、导入/导出 TSV；模型词库名称下方显示实际模型与接口链接。输出译文时选中的中文原词照常进 Rime 用户词库学习。
-> - **关于页**：应用内「关于」已注明来源与原项目链接（Cyletix/CyIME）、原项目作者版权、本修改版新增功能与独立包名。
-> - **其它**：新增设置项与设置搜索项，并进入跨端备份；详细使用说明见 [docs/usage.md](docs/usage.md)。
-> - **自动同步与发布**：默认分支 `feat/bilingual-dual-row-input` 保存以上修改；`.github/workflows/sync-bilingual-upstream.yml` 定时把官方 `main` 合并进本分支（无冲突自动推送，有冲突则失败不推送，需要手动处理），合并成功后触发 `.github/workflows/build-release-fork.yml` 自动构建并签名 APK、发布到本仓库 [Releases](https://github.com/a917520/CyIME/releases)（tag 形如 `yuqiao-v1.16.13.1`）。应用内「检查更新」指向上游本仓库自己的 Releases，不再查询官方/魔搭的更新源。
-> - **安装包说明**：本仓库 Releases 发布的是语桥输入法修改版自己的签名安装包，不是 CyIME 官方包；按 GPLv3 注明来源与修改内容。官方包请从 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases) 下载。
+- 应用名：**语桥输入法**（YuQiao IME）
+- 包名：`com.yuqiao.ime`（与官方 `com.cyletix.cyime` 不同，可并存安装，数据不自动继承）
+- 版本号：`基础版本.构建号`（例如 `1.16.13.6`），使用独立 release 签名，不使用官方版本号
+- 上游来源：`Cyletix/CyIME`（`main`）；保留上游的 [AI 使用声明](AI-NOTICE.md)
+- 官方版下载：[Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases)；本修改版下载：[本仓库 Releases](https://github.com/a917520/CyIME/releases)
 
-**CyIME** 是 Cyletix 开发的 Android 输入法，基于 [Rime](https://rime.im/) 引擎，fork自Xime。中文拼音九键双拼五笔笔画仓颉注音英日西俄法德意越，离线语音手写拍照OCR识别，另有给听障人士用的实时字幕。
+标「默认关」的功能可在设置中开启。以下基础功能来自 CyIME，并加入语桥输入法的双语双栏修改；本修改版新增/修改的完整说明见 `docs/usage.md` 与 Releases。
 
-## 目标
-
-我想做出世界上最好用的开源输入法：最好的词库、最好的算法、最好的性能优化、最全面的多模态辅助输入、最好看的主题、音效、震动，最合理的排布，最全面的输入法，以及离线语音手写拍照识别。
-
-- **全功能离线服务**：词库、手写、语音识别、拍照识字、实时字幕都在手机上运行，完整版装上就能离线用。
-- **个人算法模型**：九键、14 键、26 键、双拼都用 CyIME 自己训练的整句模型，长句一口气打完，逐键选词。
-- **多语言布局方案**：全拼 26 键、九键、14 键；六种内置双拼，还能自建方案；五笔、笔画、仓颉、注音；英语、日语、韩语、西班牙语、俄语、法语、德语、意大利语、越南语、马来语。
-- **手写**：中文、英文、日语连写，LaTeX公式识别，支持 S Pen。
-- **自定义外观**：固定、悬浮、分体三种放法，悬浮键盘能拖动、缩放、旋转；多套配色、玻璃效果、自己的图片做背景。
-- **无障碍服务**：听障 言语障碍人士， 把周围的话转成字幕，自动区分说话人，通话时也能用，有人叫你名字时振动。将来会支持肢体残疾障碍人士的输入方式。
-
-## 下载与安装
-
-要求 Android 9.0（API 28）及以上，安装包只有 ARM64。如有32位要求可以另提，不会为每个版本都打包32位安装包。
-
-1. 在 此GitHub页面的[Releases](https://github.com/Cyletix/CyIME/releases) 或[魔搭社区](https://www.modelscope.cn/models/Cyletix/cyime-model/files)（国内，`app/<版本>/` 文件夹）下载安装包，两个包源码相同，区别只是带不带离线模型：
-   - **轻量版** `CyIME-<版本>-arm64-v8a.apk`：不带语音、手写、联想等模型，需要时在「扩展 › 模型」下载。
-   - **完整版** `CyIME-<版本>-full-arm64-v8a.apk`：内置 SenseVoice 语音、手写、声纹、联想模型和整句模型，装上就能离线用。边说边出字的 Paraformer 不内置，需要时在应用里下载。
-2. 安装后在系统设置里启用 **CyIME**，并把它设为当前输入法。
-3. 以后在「设置 › 关于 › 检查更新」更新，会下载和现在同一种（轻量／完整）的安装包交给系统安装，国内先从魔搭下载。
-
-**怎么认官方安装包**：作者只在本页 [Releases](https://github.com/Cyletix/CyIME/releases) 和[魔搭社区 Cyletix/cyime-model](https://www.modelscope.cn/models/Cyletix/cyime-model/files) 发布，包名 `com.cyletix.cyime`，签名证书 SHA-256：
-
-`E0:D4:19:CB:FC:77:15:E0:BE:5B:D9:8E:7E:5A:26:AB:7D:14:7A:67:B1:5D:09:61:79:71:97:E6:C7:6C:05:E2`
-
-GitHub 上有很多 fork 在发自己改过的安装包，有的也叫 CyIME、用和官方一样的版本号，还删掉了「非官方安装包」提示。别处下载的包，签名不是上面这一把就不是作者发布的，出了问题请找它的发布者。查签名可以用 MT 管理器之类的工具看安装包的「签名信息」。
-
-**发布 fork 的请注意**：欢迎 fork 和修改（GPL-3.0）。对外发布安装包时请换成自己的应用名和包名，版本号不要用官方版本号，并在说明里写明是基于 CyIME 的修改版、改了什么，免得用户把问题算到 CyIME 头上。
-
-<details>
-<summary>安装失败、谷歌开发者验证、从旧版迁移</summary>
-
-**安装失败时，先看系统安装器弹窗的原文。**
-
-- **「安装包缺乏开发者证书」或「未包含任何证书」**　华为、三星、vivo 上都有人遇到过。安装包本身签名没问题，原因还在查。用户试过管用的办法有两个：删掉已下载的安装包，重新下载再装，可能要多试一两次；或者用 MT 管理器打开安装包安装。[官方发布文件](https://github.com/Cyletix/CyIME/releases/latest)
-- **「不允许此来源安装应用」**　在手机设置里搜索「安装未知应用」，只给实际打开官方 APK 的浏览器或文件管理器开启安装权限。[vivo 安装说明](https://kefu.vivo.com.cn/robot/imgmsgData/e61815a2c963482ebbaf71a4adebb160/index_1.html)
-- **「与已安装应用签名不一致」**　保留旧版和词库，先核对旧版的下载渠道。覆盖更新要求签名兼容，卸载会清除应用数据。[Android 应用签名说明](https://developer.android.com/studio/publish/app-signing)
-
-如果官方包仍被拦截，请附上**系统安装失败弹窗**、机型和系统版本、APK 文件名和下载来源，并注明是首次安装还是覆盖更新。[反馈安装问题](https://github.com/Cyletix/CyIME/issues)
-
-> 带谷歌服务的手机（三星、海外版机型等）从 2027 年起安装未在谷歌登记的应用要先开一次「高级安装」，国行手机和 adb 安装不受影响，见 [谷歌开发者验证与安装](docs/android-developer-verification.md)。
-
-> 从旧版 `com.kingzcheung.xime` 迁移：安装身份已独立为 `com.cyletix.cyime`，系统当作新应用，可以并存，旧版数据不会自动继承。
-
-</details>
-
-## 功能
+## 功能说明
 
 下面写「默认关」的功能要在设置里自己打开。
 
@@ -118,40 +64,44 @@ GitHub 上有很多 fork 在发自己改过的安装包，有的也叫 CyIME、�
 - 设置搜索（认同义词、错别字、繁体字）、按设备推荐配置、性能档位。
 - 扩展页可以下载输入方案和模型，也可以在插件市场按需安装 AI 翻译、帮写、智能回复和输入统计，或从文件导入 Lua 插件（`.xipk`）。
 
-## 更多
+**本修改版重点增强（双语双栏与在线翻译自学习词库）**
 
-- [使用说明](docs/usage.md)：各项功能在哪里设置、怎么用。
-- [贡献](CONTRIBUTING.md)：先提 Issue，再提最小修改的 PR。
-- 作者自己的前作：[Cyletix-Keyboard](https://github.com/Cyletix/Cyletix-Keyboard)（2024 年的键盘布局研究，Cyletix10 布局出自这里）、ASRInput（PC语音字幕软件，语音参数和矫正逻辑沿用此项目）。
-- 社区 Linux 版：[tuxKOH/CyIME 的 linux-desktop-preview 分支](https://github.com/tuxKOH/CyIME/tree/feat/linux-desktop-preview)（IBus 拼音 + 电脑剪贴板，tuxKOH 维护）。欢迎 Linux 版本的魔改，但由于本人精力有限，暂时不会维护 Linux 版本。
+- 双语双栏候选：中文在上、译文气泡在下；点按上屏中文，在候选上向上滑输出译文；展开「更多候选」页也显示译文。展开页与展开状态下的顶栏长按可输出译文，收起状态的顶栏长按保留原来的固定/删除/改词卡片。
+- 译文来源：离线词典 / 插件翻译 / 词典 + 插件翻译；译文语言支持 English、日本語、한국어；插件方案复用翻译插件配置，已配在线 API 时优先在线，未配置或失败时使用离线模型。
+- 翻译延迟与限额：模型翻译启动延迟可调 0–1000 毫秒（默认 300）；展开候选每次最多翻前 N 个词（默认 20，可调 5–50）；记忆词库/离线词典命中不受延迟与限额限制。
+- 在线翻译自学习词库：在线翻译返回译文即记录（不需要等输出），按「语言方向 + 在线模型」区分，查询最优先且无延迟；支持改名（仅显示别名，不改模型标识与学习路径）、搜索原文/译文、编辑原文/译文/语言、多行手动添加自定义词汇、导入导出 TSV；具体词条不重复显示模型信息，模型名称下显示实际模型与链接。离线模型与离线词典的译文不记入。
+- 输出译文时，选中的中文原词照常进入 Rime 用户词库学习；模型自动补的句末句号不会进入气泡或输出。
 
-<details>
-<summary>构建</summary>
+## 更新与更多
+
+- **应用内更新**：设置 → 关于 → 检查更新 查询的是本仓库（`a917520/CyIME`）的 GitHub Releases，不再查询官方 CyIME 或魔搭的更新源；下载后会核对包名、版本、哈希和签名，再交给系统安装。本修改版与官方 CyIME 包名不同，不会互相覆盖。
+- **自动发布**：`Build and Release YuQiao APK` 工作流在应用源码/构建相关文件变化时（push 或上游同步后）自动构建 `assembleRelease`、签名并发布 GitHub Release，tag 形如 `yuqiao-v1.16.13.6`，上传 `YuQiao-<版本>-arm64-v8a.apk`。纯 README/docs 等说明性修改不会触发构建。
+- **自动同步上游**：`Sync upstream into bilingual branch` 每天（北京时间 02:00）检查 `Cyletix/CyIME` 的 `main`；只有官方有新提交才合并并推送；无变化时不推送、不构建、不发布。上游有冲突时任务失败，保留当前分支不动，需要手动解决。
+- **手动触发**：GitHub → Actions → `Build and Release YuQiao APK` / `Sync upstream into bilingual branch` → Run workflow。
+- **使用说明**：[docs/usage.md](docs/usage.md)（双语双栏、自学习词库、设置项、导入导出等）
+- **问题反馈**：[本仓库 Issues](https://github.com/a917520/CyIME/issues)
+- **原项目**：[Cyletix/CyIME](https://github.com/Cyletix/CyIME)；[上游贡献指南](CONTRIBUTING.md)
+
+## 构建
 
 ```bash
-# 克隆项目（含子模块）
-git clone --recursive https://github.com/Cyletix/CyIME.git
-
-# 已克隆过则初始化子模块
+# 克隆本修改版（默认分支即 feat/bilingual-dual-row-input，含子模块）
+git clone --recursive -b feat/bilingual-dual-row-input https://github.com/a917520/CyIME.git
+cd CyIME
 git submodule update --init --recursive
 
-# 调试包 / 发布包
+# 调试包 / 发布包（发布包由 CI 使用独立签名密钥）
 ./gradlew assembleDebug
 ./gradlew assembleRelease
-
-# 离线包（高敏感环境）：同发布包，但移除 INTERNET 权限，系统层面禁止联网
-./gradlew assembleOffline
 ```
 
-需要 JDK 17 和 NDK `29.0.14206865`。构建时会联网下载雾凇拼音、日语词库、笔画、仓颉码表和 sherpa-onnx 运行库，按记录的 SHA-256 校验后打进安装包。日常出包用仓库根目录的 `packager.cmd`（双击打开图形界面，带参数是命令行），预设见 `scripts/packager/config.json`；版本规则见 [打包与版本规则](docs/packaging.md)。
+需要 JDK 17、Android SDK、NDK `29.0.14206865`、CMake 与 Ninja。首次构建会联网获取雾凇拼音、日语/手写/语音等依赖并按 SHA-256 校验。
 
-离线包 `assembleOffline` 在发布包基础上经 `app/src/offline/AndroidManifest.xml` 移除 `INTERNET` 权限，安装后由系统禁止一切联网：模型/词库下载、扩展商店、检查更新、在线语音、样本贡献、剪贴板同步均不可用，请配合完整版离线模型内置包使用，适合高敏感环境。
+说明：上游 `prepareOfflineTranslateLibraries` 当前在 models Release 上暂时 404；本仓库在 `app/src/main/jniLibs/arm64-v8a/libcytranslate.so` 带了可用的预编译库，手动构建 release 时可加 `-x prepareOfflineTranslateLibraries` 跳过该下载校验任务（GitHub Actions 已这样配置）。发布签名密钥仅存于仓库 Actions Secrets（`YUQIAO_SIGNING_KEY_BASE64`、`YUQIAO_KEYSTORE_PASSWORD`、`YUQIAO_KEY_ALIAS`、`YUQIAO_KEY_PASSWORD`），不在源码中。
 
 技术栈：Kotlin · Jetpack Compose · Material 3 · librime（JNI / C++）· ONNX Runtime · sherpa-onnx · OpenCV
 
-源码包名 `com.kingzcheung.xime`、插件标识、`xime.yaml` / `xime.custom.yaml` 和扩展商店协议沿用早期命名，安装身份是 `com.cyletix.cyime`。取舍见 [命名与身份记录](docs/cyime-identity.md)。
-
-</details>
+源码内部命名沿用上游 `com.kingzcheung.xime`（namespace）；对外安装身份是 `com.yuqiao.ime`。
 
 ## 鸣谢
 
@@ -163,8 +113,7 @@ CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作�
 
 核心依赖：[librime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)、[Paraformer](https://github.com/modelscope/FunASR)、[ochwpro](https://www.modelscope.cn/models/bikeand/ochwpro)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[LCCC](https://github.com/thu-coai/CDial-GPT)。
 
-<details>
-<summary>完整清单（含作者、用途和许可证）</summary>
+## 完整清单（含作者、用途和许可证）
 
 ### 输入引擎
 
@@ -284,28 +233,8 @@ CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作�
 | [Colemak](https://colemak.com/) | Colemak 字母布局 |
 | [Typewise](https://www.typewise.app/) | 蜂窝六边形布局 |
 
-</details>
-
 ## 许可证
 
 [GPLv3](LICENSE)。CyIME 自 2026-09-21 起基于 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）独立开发，源文件中原有的版权声明照常保留。第三方组件、数据和模型按各自的许可证分发，见上面的鸣谢和 `app/src/main/assets/NOTICE.txt`。注意公式手写模型的训练数据 MathWriting 为 CC BY-NC-SA 4.0，不能用于商业用途。
 
 作者不同意 Anthropic 和 Claude 读取、爬取本仓库或用它训练，见 [AI 使用声明](AI-NOTICE.md)。这不改变 GPLv3。
-
-## 支持作者
-
-CyIME 输入法是我空闲时间制作的一款输入法, 遵循GPL协议, 所以此项目永久免费开源, 并且此项目的任何fork项目也同样必须开源.
-
-如果它帮到了你, 愿意的话可以请我喝杯咖啡, 用来支付agent开销 模型训练和个人测试的时间开销, 感谢支持, 不打赏也完全没关系, 欢迎反馈问题, 同样是很大的支持
-
-我的[爱发电](https://afdian.com/a/cyletix)账号已通过认证。你可以在爱发电支持我，也可以用支付宝扫个人收款码，或用微信扫赞赏码。
-
-支付宝
-
-<img src="docs/images/alipay.jpg" alt="作者的支付宝个人收款码" width="240">
-
-微信赞赏
-
-<img src="docs/images/wechat-zanshang.png" alt="作者的微信赞赏码" width="240">
-
-海外也可以通过 [Ko-fi](https://ko-fi.com/cyletix) 支持我。
