@@ -130,6 +130,26 @@ class CandidateGlossaryTest {
     }
 
     @Test
+    fun `bilingual rows only show complete translations and never reuse pinyin comments`() {
+        val base = table("你好" to "hello", "电脑" to "computer", "我估计" to "+I estimate",
+            "东西" to "a long description that got cut…", "拟好" to "~draft", "苹果" to "apple")
+        val texts = listOf("你好", "苹果", "我估计", "东西", "拟好", "电脑")
+        assertEquals(listOf("hello", "apple", "", "", "draft", "computer"), CandidateGlossary.translations(base, texts))
+        // 词典未加载时不从拼音注释猜译文；调用方会保持普通单行候选。
+        assertEquals(List(texts.size) { "" }, CandidateGlossary.translations(null, texts))
+    }
+
+    @Test
+    fun `bilingual swipe commits only when the finger still points at the same translation`() {
+        val base = table("你好" to "hello", "电脑" to "computer")
+        assertEquals("hello", CandidateGlossary.translationToCommit(base, "你好", "你好", "hello"))
+        assertNull(CandidateGlossary.translationToCommit(base, "电脑", "你好", "hello")) // 候选刷新过
+        assertNull(CandidateGlossary.translationToCommit(base, "你好", "你好", "hi")) // 词典/译文换了
+        assertNull(CandidateGlossary.translationToCommit(base, null, "你好", "hello"))
+        assertNull(CandidateGlossary.translationToCommit(null, "你好", "你好", "hello"))
+    }
+
+    @Test
     fun `physical shift with a digit or space picks the same candidate as without shift`() {
         assertEquals(0, shiftedCandidateOffset(KeyEvent.KEYCODE_1) { 7 })
         assertEquals(8, shiftedCandidateOffset(KeyEvent.KEYCODE_9) { 7 })

@@ -21,9 +21,10 @@ import kotlin.concurrent.thread
 /**
  * 候选注释的中英释义：中文候选显示英文，中文键盘里混出的英文候选显示中文。
  *
- * 词典是商店里的可选下载包，只在注释未隐藏且“候选注释内容”选了释义时才映射进来；查表只做在候选
- * 显示层，每屏十几次二分查找，不进逐键解码。词典已加载时查不到释义的候选不显示注释（不退回拼音）。
- * 按住 Shift 时有英文的中文候选中英对调，此时选它上屏英文（[englishFor]）。
+ * 词典是商店里的可选下载包，在「注释未隐藏且候选注释内容选了释义」或「双语双栏输入」开启时加载；
+ * 查表只做在候选显示层，每屏十几次二分查找，不进逐键解码。词典已加载时查不到释义的候选不显示注释（不退回拼音）。
+ * 按住 Shift 时有英文的中文候选中英对调，此时选它上屏英文（[englishFor]）；双栏输入单独取候选上方的
+ * 完整译文（[translations]），不依赖候选注释开关。
  * 只替换显示用的注释：九键选词要用候选数据里的拼音注释定位，候选数据本身不能改。
  */
 object CandidateGlossary {
@@ -58,6 +59,8 @@ object CandidateGlossary {
 
     @Volatile private var table: GlossTable? = null
     @Volatile private var signature: String? = null
+    /** 候选注释当前是否选了释义（未隐藏）；词典也可能只为双栏输入加载，不能拿 table 是否存在代替。 */
+    @Volatile private var commentGlossRequested = false
     private val loading = AtomicBoolean(false)
     private val revisionState = mutableIntStateOf(0)
 
@@ -86,17 +89,30 @@ object CandidateGlossary {
     /** 按当前设置在后台加载或释放词典；只读偏好和文件信息，可在主线程调用。 */
     fun prepare(context: Context) {
         val source = file(context)
-        val wanted = SettingsPreferences.candidateCommentContent(context) == CandidateCommentContent.GLOSS &&
+        val commentGloss = SettingsPreferences.candidateCommentContent(context) == CandidateCommentContent.GLOSS &&
             SettingsPreferences.candidateCommentMode(context) != CandidateCommentMode.HIDE
+        val wasCommentGloss = commentGlossRequested
+        commentGlossRequested = commentGloss
+        // 插件翻译方案不需要候选词典；词典+插件在英文目标下仍要用词典命中先用，少调模型。
+        val bilingualUsesGlossary = SettingsPreferences.isBilingualInputEnabled(context) &&
+            SettingsPreferences.bilingualTranslationSource(context).usesDictionary &&
+            SettingsPreferences.bilingualTranslationTarget(context) ==
+            com.kingzcheung.xime.settings.BilingualTranslationTarget.ENGLISH
+        val wanted = commentGloss || bilingualUsesGlossary
         if (wanted && !source.isFile) upgradeFromLegacy(context)
         if (!wanted || !source.isFile) {
-            if (table != null) revisionState.intValue++
+            if (table != null || wasCommentGloss != commentGloss) revisionState.intValue++
             table = null
             signature = null
             return
         }
         val current = "${source.absolutePath}:${source.length()}:${source.lastModified()}"
-        if (current == signature || !loading.compareAndSet(false, true)) return
+        if (current == signature) {
+            // 词典已为双栏加载时，再把候选注释从拼音切到释义不需要重读文件，但旧注释/Shift 模式应即时生效。
+            if (wasCommentGloss != commentGloss) revisionState.intValue++
+            return
+        }
+        if (!loading.compareAndSet(false, true)) return
         thread(name = "candidate-gloss", isDaemon = true) {
             try {
                 val corrections = context.resources.openRawResource(R.raw.candidate_gloss_corrections)
@@ -133,8 +149,11 @@ object CandidateGlossary {
         })
     }
 
-    /** 词典已加载（释义模式且注释未隐藏）。 */
-    val isLoaded: Boolean get() = table != null
+    /** 候选注释的释义模式已启用（释义且未隐藏）并且词典已加载；旧的候选注释/Shift 功能只看这个。 */
+    val isLoaded: Boolean get() = commentGlossRequested && table != null
+
+    /** 词条本身可用（候选注释或双栏输入任一开启）；双栏输入和译文直出只看这个，不依赖注释开关。 */
+    val hasDictionary: Boolean get() = table != null
 
     /** 与词典生成器共用的精确词条；已下载的 v12 也在查表时应用。 */
     internal fun readCorrections(source: InputStream): Map<String, String> =
@@ -165,6 +184,25 @@ object CandidateGlossary {
 
     /** 按住 Shift 选这条候选时上屏的英文；没有完整英文时为 null，照常上中文。 */
     fun englishFor(text: String): String? = table?.let { englishFor(it, text) }
+
+    /**
+     * 双语双栏输入：每条候选上方的译文，查不到或不能完整上屏时留空（界面回到单行中文）。
+     * 与 [englishFor]（Shift / 双栏上划）共用同一份权威规则，避免“看得到译文却上错”或截断释义被当成译文。
+     */
+    fun translations(texts: List<String>): List<String> = translations(table, texts)
+
+    internal fun translations(table: GlossTable?, texts: List<String>): List<String> =
+        if (table == null) List(texts.size) { "" } else texts.map { englishFor(table, it).orEmpty() }
+
+    /** 双栏上划松手时再核对：候选仍是按下时那一条，释义仍是当前词典和词典版本算出的同一份译文。 */
+    fun translationToCommit(offeredPrimary: String?, expectedPrimary: String, expectedTranslation: String): String? =
+        translationToCommit(table, offeredPrimary, expectedPrimary, expectedTranslation)
+
+    internal fun translationToCommit(table: GlossTable?, offeredPrimary: String?, expectedPrimary: String,
+                                     expectedTranslation: String): String? {
+        if (offeredPrimary != expectedPrimary) return null
+        return table?.let { englishFor(it, expectedPrimary) }?.takeIf { it == expectedTranslation }
+    }
 
     /** 按住 Shift 时的显示：有英文的中文候选显示英文、中文退作注释，其余候选同 [annotate]。 */
     fun swapped(texts: List<String>, comments: List<String>): Pair<List<String>, List<String>> =

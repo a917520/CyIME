@@ -625,6 +625,26 @@ object SettingsPreferences {
     const val KEY_SHOW_CANDIDATE_COMMENTS = "show_candidate_comments"
     const val KEY_CANDIDATE_COMMENT_MODE = "candidate_comment_mode"
     const val KEY_CANDIDATE_COMMENT_CONTENT = "candidate_comment_content"
+    /** 双语双栏输入（默认关）：中文候选上方显示英文译文，点按上屏中文，上划上屏英文。独立于候选注释开关。 */
+    const val KEY_BILINGUAL_INPUT = "bilingual_input_enabled"
+    /** 双语双栏译文来源：离线词典 / 插件翻译 / 词典+插件。 */
+    const val KEY_BILINGUAL_TRANSLATION_SOURCE = "bilingual_translation_source"
+    /** 双语双栏译文目标语言（默认英文）。 */
+    const val KEY_BILINGUAL_TRANSLATION_TARGET = "bilingual_translation_target"
+    /** 展开候选每次最多对前多少个词调用模型翻译（默认 20，用户 12-23）。 */
+    const val KEY_BILINGUAL_EXPANDED_LIMIT = "bilingual_expanded_translation_limit"
+    const val DEFAULT_BILINGUAL_EXPANDED_LIMIT = 20
+    const val MIN_BILINGUAL_EXPANDED_LIMIT = 5
+    const val MAX_BILINGUAL_EXPANDED_LIMIT = 50
+    /** 在线翻译自学习词库开关（默认开：在线接口返回即记录、最优先使用）。 */
+    const val KEY_BILINGUAL_MEMORY_ENABLED = "bilingual_memory_enabled"
+    /** 自学习词库用哪个模型的记录：auto = 跟随当前在线接口，或某个模型标识。 */
+    const val KEY_BILINGUAL_MEMORY_MODEL = "bilingual_memory_model"
+    /** 打字停止后到开始调用模型翻译的延迟（毫秒，0–1000，默认 300，用户 12-23 可调）。 */
+    const val KEY_BILINGUAL_TRANSLATION_DELAY_MS = "bilingual_translation_delay_ms"
+    const val DEFAULT_BILINGUAL_TRANSLATION_DELAY_MS = 300
+    const val MIN_BILINGUAL_TRANSLATION_DELAY_MS = 0
+    const val MAX_BILINGUAL_TRANSLATION_DELAY_MS = 1000
     const val KEY_SHOW_CORRECTION_MARKS = "show_correction_marks"
     const val KEY_SHOW_LEARNED_MARK = "show_learned_mark"
     const val KEY_LEARNED_MARK_STYLE = "learned_mark_style"
@@ -787,6 +807,101 @@ object SettingsPreferences {
 
     fun setCandidateCommentContent(context: Context, content: CandidateCommentContent) {
         getPrefs(context).edit().putString(KEY_CANDIDATE_COMMENT_CONTENT, content.name).apply()
+    }
+
+    fun isBilingualInputEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_BILINGUAL_INPUT, false)
+
+    fun setBilingualInputEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_BILINGUAL_INPUT, enabled).apply()
+    }
+
+    /** 旧版本只支持离线词典，所以没有存过时默认离线词典；未知值也退回这个最保守的方案。 */
+    fun bilingualTranslationSource(context: Context): BilingualTranslationSource {
+        val stored = getPrefs(context).getString(KEY_BILINGUAL_TRANSLATION_SOURCE, null)
+        return BilingualTranslationSource.entries.firstOrNull { it.name == stored }
+            ?: BilingualTranslationSource.DICTIONARY
+    }
+
+    fun setBilingualTranslationSource(context: Context, source: BilingualTranslationSource) {
+        getPrefs(context).edit().putString(KEY_BILINGUAL_TRANSLATION_SOURCE, source.name).apply()
+    }
+
+    fun bilingualTranslationTarget(context: Context): BilingualTranslationTarget {
+        val stored = getPrefs(context).getString(KEY_BILINGUAL_TRANSLATION_TARGET, null)
+        return BilingualTranslationTarget.entries.firstOrNull { it.name == stored }
+            ?: BilingualTranslationTarget.ENGLISH
+    }
+
+    fun setBilingualTranslationTarget(context: Context, target: BilingualTranslationTarget) {
+        getPrefs(context).edit().putString(KEY_BILINGUAL_TRANSLATION_TARGET, target.name).apply()
+    }
+
+    /** 展开候选每次最多对前多少个词调用模型翻译；越界值收回范围内。 */
+    fun bilingualExpandedTranslationLimit(context: Context): Int =
+        getPrefs(context).getInt(KEY_BILINGUAL_EXPANDED_LIMIT, DEFAULT_BILINGUAL_EXPANDED_LIMIT)
+            .coerceIn(MIN_BILINGUAL_EXPANDED_LIMIT, MAX_BILINGUAL_EXPANDED_LIMIT)
+
+    fun setBilingualExpandedTranslationLimit(context: Context, limit: Int) {
+        getPrefs(context).edit()
+            .putInt(KEY_BILINGUAL_EXPANDED_LIMIT, limit.coerceIn(MIN_BILINGUAL_EXPANDED_LIMIT, MAX_BILINGUAL_EXPANDED_LIMIT))
+            .apply()
+    }
+
+    /** 在线翻译自学习词库（默认开：在线接口返回即记录、查询最优先且无 0.3 秒防抖）。 */
+    fun isBilingualMemoryEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_BILINGUAL_MEMORY_ENABLED, true)
+
+    fun setBilingualMemoryEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_BILINGUAL_MEMORY_ENABLED, enabled).apply()
+    }
+
+    /** 记忆词库用哪个模型的记录；未知值（包括空）都退回 auto。 */
+    fun bilingualMemoryModel(context: Context): String =
+        getPrefs(context).getString(KEY_BILINGUAL_MEMORY_MODEL, null)?.takeIf { it.isNotBlank() } ?: "auto"
+
+    fun setBilingualMemoryModel(context: Context, model: String) {
+        getPrefs(context).edit().putString(KEY_BILINGUAL_MEMORY_MODEL, model.trim()).apply()
+    }
+
+    /** 模型翻译启动延迟（毫秒）：0 = 立即；越界值收回 0–1000。 */
+    fun bilingualTranslationDelayMs(context: Context): Int =
+        getPrefs(context).getInt(KEY_BILINGUAL_TRANSLATION_DELAY_MS, DEFAULT_BILINGUAL_TRANSLATION_DELAY_MS)
+            .coerceIn(MIN_BILINGUAL_TRANSLATION_DELAY_MS, MAX_BILINGUAL_TRANSLATION_DELAY_MS)
+
+    fun setBilingualTranslationDelayMs(context: Context, delayMs: Int) {
+        getPrefs(context).edit()
+            .putInt(KEY_BILINGUAL_TRANSLATION_DELAY_MS,
+                delayMs.coerceIn(MIN_BILINGUAL_TRANSLATION_DELAY_MS, MAX_BILINGUAL_TRANSLATION_DELAY_MS))
+            .apply()
+    }
+
+    /**
+     * 自学习词库的模型显示名（别名）：只改界面显示，不改模型标识/词条归属/学习路径。
+     * 每个模型的别名用独立键存（`bilingual_memory_alias_<模型标识>`），模型标识本身可能含 URL 的 / : 等字符，
+     * SharedPreferences 的键允许这些字符。
+     */
+    const val KEY_BILINGUAL_MEMORY_ALIAS_PREFIX = "bilingual_memory_alias_"
+
+    fun bilingualMemoryAlias(context: Context, model: String): String? =
+        getPrefs(context).getString(KEY_BILINGUAL_MEMORY_ALIAS_PREFIX + model, null)
+            ?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** 全部已改名的模型：原模型标识 → 显示别名。 */
+    fun bilingualMemoryAliases(context: Context): Map<String, String> =
+        getPrefs(context).all.mapNotNull { (key, value) ->
+            if (!key.startsWith(KEY_BILINGUAL_MEMORY_ALIAS_PREFIX)) return@mapNotNull null
+            val alias = (value as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            key.removePrefix(KEY_BILINGUAL_MEMORY_ALIAS_PREFIX) to alias
+        }.toMap()
+
+    /** 别名留空或超过 32 字（超长截断）时按前者处理：空 = 恢复默认显示名，不写别名。 */
+    fun setBilingualMemoryAlias(context: Context, model: String, alias: String) {
+        val clean = alias.trim().take(32)
+        val edit = getPrefs(context).edit()
+        if (clean.isEmpty()) edit.remove(KEY_BILINGUAL_MEMORY_ALIAS_PREFIX + model)
+        else edit.putString(KEY_BILINGUAL_MEMORY_ALIAS_PREFIX + model, clean)
+        edit.apply()
     }
 
     fun showCandidateComments(context: Context): Boolean {

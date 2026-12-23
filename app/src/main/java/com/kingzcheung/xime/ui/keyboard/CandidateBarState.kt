@@ -12,6 +12,8 @@ sealed interface CandidateBarState {
         val hasMore: Boolean = false,
         val associationCandidates: List<String> = emptyList(),
         val highlightIndex: Int = 0,
+        /** 双语双栏输入专用的译文，与 [candidates] 平行；空串或整列为空表示不启用双栏。不复用 [comments]。 */
+        val translations: List<String> = emptyList(),
     ) : CandidateBarState
 
     data class AssociationOnly(
@@ -86,6 +88,7 @@ sealed interface CandidateBarState {
             hardwareHighlightIndex: Int? = null,
             associationHighlightIndex: Int? = null,
             deletionRecovery: Boolean = false,
+            translations: List<String> = emptyList(),
         ): CandidateBarState {
             val hasCandidates = candidates.isNotEmpty()
             val hasAssociations = associationCandidates.isNotEmpty()
@@ -105,6 +108,7 @@ sealed interface CandidateBarState {
                         hasMore = hasCandidates && hasNextPage,
                         associationCandidates = associationCandidates,
                         highlightIndex = hardwareHighlightIndex ?: highlightIndex,
+                        translations = translations,
                     )
                 !isComposing && !hasInput && hasAssociations && !hasCandidates ->
                     AssociationOnly(
@@ -122,6 +126,7 @@ sealed interface CandidateBarState {
                         preeditText = preeditText,
                         hasMore = hasCandidates && hasNextPage,
                         highlightIndex = hardwareHighlightIndex ?: highlightIndex,
+                        translations = translations,
                     )
                 else -> Idle
             }

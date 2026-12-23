@@ -807,6 +807,11 @@ private fun LayoutDisplayPage(
                 }
             }
             if (page == "candidates") item {
+                SettingsSection(title = "双栏输入", content = {
+                    BilingualInputSettingsContent()
+                })
+            }
+            if (page == "candidates") item {
                 SettingsSection(title = "注释", content = {
                     var commentMode by remember { mutableStateOf(SettingsPreferences.candidateCommentMode(context)) }
                     Column(Modifier.settingsSearchAnchor("候选注释")) {

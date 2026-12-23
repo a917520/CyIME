@@ -57,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
@@ -125,7 +126,14 @@ import com.kingzcheung.xime.service.ExpandedCandidatePager
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.InputLanguage
+import com.kingzcheung.xime.settings.BilingualTranslationSource
+import com.kingzcheung.xime.settings.BilingualTranslationTarget
 import com.kingzcheung.xime.gloss.CandidateGlossary
+import com.kingzcheung.xime.translate.CandidateModelTranslation
+import com.kingzcheung.xime.translate.BilingualMemoryDictionary
+import com.kingzcheung.xime.translate.resolveBilingualTranslation
+import com.kingzcheung.xime.translate.resolveBilingualTranslations
+import com.kingzcheung.xime.translate.translateCandidateWithPluginSerialized
 import com.kingzcheung.xime.ui.menubar.ClipboardView
 import com.kingzcheung.xime.ui.menubar.SchemaListView
 import com.kingzcheung.xime.ui.menubar.ToolbarCustomizeView
@@ -1884,8 +1892,28 @@ fun KeyboardView(
             }
             // 按住 Shift（屏幕键、物理键或九键长按“下一项”）时有英文的候选中英对调，此时点选上屏英文。
             val shiftModeNow by viewModel.shiftMode.collectAsStateWithLifecycle()
-            val glossSwap = glossChinese &&
+            val glossSwap = glossChinese && CandidateGlossary.isLoaded &&
                 CandidateGlossary.swapHeld(shiftModeNow == com.kingzcheung.xime.viewmodel.ShiftMode.HELD)
+            // 双语双栏是独立于「候选注释」的显示与选词通道：只在中文键盘、当前译文来源可用、没有滑行预览/手写/
+            // 整句改词/中英对调时启用；词典加载完、插件译文到达时 revision 变化会重新算这里的译文。
+            val bilingualInputEnabled = rememberBilingualInputEnabled()
+            val bilingualTranslationSource = rememberBilingualTranslationSource()
+            val bilingualTranslationTarget = rememberBilingualTranslationTarget()
+            val bilingualTranslationDelayMs = rememberBilingualTranslationDelayMs()
+            val pluginTranslationRevision = CandidateModelTranslation.revision
+            val memoryTranslationRevision = BilingualMemoryDictionary.revision
+            val bilingualDictionaryUsable = bilingualTranslationSource.usesDictionary &&
+                bilingualTranslationTarget == BilingualTranslationTarget.ENGLISH
+            // 纯词典方案没下词典但有记忆词库时也能显示记忆译文（本地查询，不算插件方案）。
+            val bilingualDictionaryReady = !(bilingualTranslationSource == BilingualTranslationSource.DICTIONARY &&
+                bilingualDictionaryUsable) || CandidateGlossary.hasDictionary || BilingualMemoryDictionary.hasEntries
+            val bilingualActive = bilingualInputEnabled && glossChinese && bilingualDictionaryReady && !glossSwap &&
+                sentenceEdit == null && !showHandwritingCandidates && !isHandwritingPage &&
+                englishGlide == null && liveGlide == null && !cs.showsCalculator
+            // 词典现在也可能只为双栏输入加载，所以候选注释是否用释义要同时看「候选注释内容/时机」，
+            // 不能再简单地用“词典已加载”判断（否则双栏开启时，原本选拼音的注释会被悄悄改成释义）。
+            val glossCommentsEnabled = glossChinese && CandidateGlossary.isLoaded
+            val glossCommentsActive = glossCommentsEnabled && !bilingualActive
             val candidateBarState = remember(
                 cs.candidates, cs.candidateComments, cs.inputText, cs.preeditText, cs.isComposing,
                 cs.associationCandidates, cs.pendingEnglishText, cs.englishFirstCompletionPending, cs.isShowingRecentClipboard, cs.hasNextPage, cs.hasExpandedExtras,
@@ -1893,7 +1921,8 @@ fun KeyboardView(
                 railExpanded, expandedDataMode, isHandwritingPage, cs.smsVerificationCode, cs.clipboardImage, cs.clipboardExtractedCount,
                 cs.candidateFocus, cs.engineRevision, cs.candidateActions, state.inputProfile,
                 hardwareCandidateHighlight, glossRevision, japaneseDictRevision, japaneseKanjiRevision,
-                auxCommentRevision, auxCommentActive, glossChinese, glossJapanese, glossSwap,
+                auxCommentRevision, auxCommentActive, glossChinese, glossJapanese, glossSwap, bilingualActive,
+                bilingualTranslationSource, bilingualTranslationTarget, pluginTranslationRevision, memoryTranslationRevision,
                 liveGlide, englishGlide, sentenceEdit, sentenceCode, sentenceWord, sentenceWords, sentenceConfirmed,
                 strokeActive, strokeCode, barStrokeIndices, visibleAssociations, sentenceWordIndices, cs.auxCodeLabel, cs.isDeletionRecovery,
             ) {
@@ -1930,7 +1959,7 @@ fun KeyboardView(
                     val (shownTexts, shownComments) = when {
                         glossSwap -> CandidateGlossary.swapped(texts, comments)
                         glossChinese && auxCommentActive -> texts to com.kingzcheung.xime.rime.AuxCodeComments.annotate(texts, comments)
-                        glossChinese -> texts to CandidateGlossary.annotate(texts, comments)
+                        glossCommentsEnabled -> texts to CandidateGlossary.annotate(texts, comments)
                         else -> texts to comments
                     }
                     CandidateBarState.ChineseCandidates(
@@ -1949,10 +1978,15 @@ fun KeyboardView(
                         else barStrokeIndices?.map { cs.candidates[it] } ?: cs.candidates
                     val barComments = if (expandedBar) railExpanded.map { it.second.comment }
                         else barStrokeIndices?.map { cs.candidateComments.getOrElse(it) { "" } } ?: cs.candidateComments
+                    // 译文取自原候选文字（不是注释/拼音），与显示的主语言候选平行；取不到译文的项留空。
+                    // 词典命中优先；插件模型译文异步到达时 pluginTranslationRevision 会让这里重算。
+                    val barTranslations = if (bilingualActive)
+                        resolveBilingualTranslations(barTexts, bilingualTranslationSource, bilingualTranslationTarget)
+                    else emptyList()
                     val (shownTexts, shownComments) = when {
                         glossSwap -> CandidateGlossary.swapped(barTexts, barComments)
                         glossChinese && auxCommentActive -> barTexts to com.kingzcheung.xime.rime.AuxCodeComments.annotate(barTexts, barComments)
-                        glossChinese -> barTexts to CandidateGlossary.annotate(barTexts, barComments)
+                        glossCommentsEnabled -> barTexts to CandidateGlossary.annotate(barTexts, barComments)
                         glossJapanese -> barTexts to com.kingzcheung.xime.gloss.JapaneseDictionary.annotate(barTexts, barComments)
                         else -> barTexts to barComments
                     }
@@ -1988,7 +2022,40 @@ fun KeyboardView(
                         hardwareHighlightIndex = hardwareCandidateHighlight,
                         associationHighlightIndex = cs.focusedT9AssociationIndex,
                         deletionRecovery = cs.isDeletionRecovery,
+                        translations = barTranslations,
                     )
+                }
+            }
+
+            // 插件/离线模型译文是异步的：打字停 0.3 秒才开始（用户 12-23），一次最多补译前 N 个词；
+            // 记忆词库/词典命中的跳过；候选一变 LaunchedEffect 自动取消旧请求。
+            val pluginTranslationCandidates =
+                (candidateBarState as? CandidateBarState.ChineseCandidates)?.candidates.orEmpty()
+            LaunchedEffect(bilingualInputEnabled, memoryTranslationRevision) {
+                if (bilingualInputEnabled) BilingualMemoryDictionary.prepare(keyboardContext)
+            }
+            LaunchedEffect(bilingualActive, bilingualTranslationSource, bilingualTranslationTarget,
+                pluginTranslationCandidates, glossRevision, memoryTranslationRevision, bilingualTranslationDelayMs) {
+                if (!bilingualActive || !bilingualTranslationSource.usesPlugin ||
+                    pluginTranslationCandidates.isEmpty()) return@LaunchedEffect
+                // 1.2 松开后等设置的延迟（0–1000 毫秒，默认 300）才开始翻译：打字中候选每变一次就重置计时。
+                if (bilingualTranslationDelayMs > 0) kotlinx.coroutines.delay(bilingualTranslationDelayMs.toLong())
+                val target = bilingualTranslationTarget
+                val limit = SettingsPreferences.bilingualExpandedTranslationLimit(keyboardContext)
+                val dictionary = if (bilingualTranslationSource.usesDictionary &&
+                    target == BilingualTranslationTarget.ENGLISH)
+                    CandidateGlossary.translations(pluginTranslationCandidates)
+                else List(pluginTranslationCandidates.size) { "" }
+                val pending = pluginTranslationCandidates.filterIndexed { index, text ->
+                    index < limit && text.isNotBlank() && dictionary.getOrElse(index) { "" }.isBlank() &&
+                        BilingualMemoryDictionary.lookup(text, target) == null &&
+                        CandidateModelTranslation.peek(text, target) == null
+                }.distinct()
+                for (text in pending) {
+                    if (!isActive) return@LaunchedEffect
+                    val result = translateCandidateWithPluginSerialized(keyboardContext, text, target)
+                    if (!isActive) return@LaunchedEffect
+                    result.getOrNull()?.let { CandidateModelTranslation.put(text, target, it) }
                 }
             }
 
@@ -2096,7 +2163,7 @@ fun KeyboardView(
                 strokePreedit = if (strokeActive) candidateStrokeLabel(strokeCode) else "",
                 // #860 改局部时左边总有一个写着「取消」的键：放弃这次修改，回到改之前的整句（不上屏、不清空）。
                 editCancelLabel = if (sentenceEdit != null && !strokeActive) "取消" else "",
-                commentsAreGlosses = glossChinese && CandidateGlossary.isLoaded,
+                commentsAreGlosses = glossCommentsActive,
                 showNumberLabels = hardwareKeyboardConnected && !state.isAsciiMode && cs.pendingEnglishText.isEmpty() &&
                     !showHandwritingCandidates && !expandedDataMode,
                 isFloatingMode = state.isFloatingMode,
@@ -2186,6 +2253,22 @@ fun KeyboardView(
                             callbacks.onCandidateSelect(selected)
                         }
                     },
+                    onCandidateTranslationSelect = translate@{ index ->
+                        // 只处理当前显示的中文组词候选；旧快照/滑行预览/手写联想不做译文直出。
+                        if (sentenceEdit != null || liveGlide != null || englishGlide != null ||
+                            !bilingualActive || !callbacks.isCandidateSnapshotCurrent(cs)) return@translate
+                        val global = expandedDataMode && !cs.showsCalculator
+                        val railEntry = if (global) railExpanded.getOrNull(index) else null
+                        val original = if (global) railEntry?.first ?: return@translate
+                            else barStrokeIndices?.getOrNull(index) ?: index
+                        val expectedPrimary = railEntry?.second?.text ?: cs.candidates.getOrNull(original) ?: return@translate
+                        val (origin, expectedTranslation) = resolveBilingualTranslation(
+                            expectedPrimary, bilingualTranslationSource, bilingualTranslationTarget) ?: return@translate
+                        closePreeditEditor()
+                        if (global || barStrokeIndices != null) clearCandidateStroke()
+                        callbacks.candidateBilingual.onCandidateTranslationSelect?.invoke(
+                            original, global, expectedPrimary, expectedTranslation, origin, bilingualTranslationTarget)
+                    },
                     onCandidateStripScrolled = {
                         if (sentenceEdit != null) return@CandidateBarCallbacks
                         // 展开着滑候选栏：收起展开页，候选栏接着用展开列表滑下去，同一个候选不出现两次。
@@ -2207,6 +2290,21 @@ fun KeyboardView(
                         val localIdx = barStrokeIndices?.getOrNull(index) ?: index
                         val word = railEntry?.second?.text
                             ?: cs.candidates.getOrNull(localIdx)
+                        // 双语双栏：只在展开「更多候选」页打开时，顶栏长按才输出译文（用户 12-23）；
+                        // 平时（收起状态）保留原来的长按固定/删除/改词卡片。
+                        if (bilingualActive && candidatePageExpanded && !showHandwritingCandidates && !word.isNullOrEmpty()) {
+                            val resolved = resolveBilingualTranslation(
+                                word, bilingualTranslationSource, bilingualTranslationTarget)
+                            if (resolved != null) {
+                                val global = railEntry != null
+                                val original = railEntry?.first ?: localIdx
+                                closePreeditEditor()
+                                if (global || barStrokeIndices != null) clearCandidateStroke()
+                                callbacks.candidateBilingual.onCandidateTranslationSelect?.invoke(
+                                    original, global, word, resolved.second, resolved.first, bilingualTranslationTarget)
+                                return@CandidateBarCallbacks
+                            }
+                        }
                         if (showHandwritingCandidates) {
                             if (!handwritingWord.isNullOrEmpty()) deletePending = DeletePendingWord(handwritingWord,
                                 "忘掉「$handwritingWord」从手写里学到的笔迹？内置的写法和训练样本照常能认。") {
@@ -2351,6 +2449,14 @@ fun KeyboardView(
 
             val renderExpandedCandidates: @Composable () -> Unit = {
                 val cs = candidateState.value
+                val expandedBilingualInputEnabled = rememberBilingualInputEnabled()
+                val expandedBilingualSource = rememberBilingualTranslationSource()
+                val expandedBilingualTarget = rememberBilingualTranslationTarget()
+                val expandedBilingualDelayMs = rememberBilingualTranslationDelayMs()
+                val expandedBilingualActive = expandedBilingualInputEnabled && !state.isAsciiMode &&
+                    state.inputProfile.language == InputLanguage.CHINESE && sentenceEdit == null &&
+                    !showHandwritingCandidates && !isHandwritingPage &&
+                    (expandedBilingualSource != BilingualTranslationSource.DICTIONARY || CandidateGlossary.hasDictionary)
                 // 候选展开页：候选栏的在位展开态（顶部即真实候选栏，实时跟随编码/删除变化）。
                 // 数据源为服务层的跨页全量候选（expandedCandidates），行分组惰性渲染
                 // （LazyColumn 只画可见行），可上下滑动 + 翻页键滚动一屏，不驱动 rime 翻页。
@@ -2453,7 +2559,9 @@ fun KeyboardView(
                     ) t9Controller.firstOptions.indexOf(t9Controller.selectedOption)
                     else if (!isT9Layout) syllableChoices?.selectedIndex ?: -1 else -1
                 // 仅过滤并保留引擎索引；换行在候选区测得实际可用宽度后进行。
-                val glossExpanded = !state.isAsciiMode && state.inputProfile.language == InputLanguage.CHINESE
+                // 双栏启用只多读词典，不改变候选展开页原有的注释内容/隐藏设置。
+                val glossExpanded = !state.isAsciiMode && state.inputProfile.language == InputLanguage.CHINESE &&
+                    CandidateGlossary.isLoaded
                 val expandedGlossRevision = CandidateGlossary.revision
                 val expandedAuxRevision = com.kingzcheung.xime.rime.AuxCodeComments.revision
                 val expandedAuxActive = com.kingzcheung.xime.rime.AuxCodeComments.isActive
@@ -2489,6 +2597,32 @@ fun KeyboardView(
                 // Keep the previous frame until both sides have measured the new revision.
                 val expandedEntries = if (!expandedReady && cs.candidates.isNotEmpty()) lastExpandedFrame.second else currentEntries
                 val displayedExpandedRevision = if (!expandedReady && cs.candidates.isNotEmpty()) lastExpandedFrame.first else cs.engineRevision
+                // 展开页的模型补译（用户 12-23）：打字停 0.3 秒后开始，只翻前 N 个词（设置可改，默认 20）；
+                // 记忆词库/词典已命中的跳过。译文由条目自己显示，这里只负责请求。
+                val expandedMemoryRevision = BilingualMemoryDictionary.revision
+                LaunchedEffect(expandedBilingualActive, expandedBilingualSource, expandedBilingualTarget,
+                    expandedEntries, expandedGlossRevision, expandedMemoryRevision, expandedBilingualDelayMs) {
+                    if (!expandedBilingualActive || !expandedBilingualSource.usesPlugin ||
+                        expandedEntries.isEmpty()) return@LaunchedEffect
+                    if (expandedBilingualDelayMs > 0) kotlinx.coroutines.delay(expandedBilingualDelayMs.toLong())
+                    val target = expandedBilingualTarget
+                    val limit = SettingsPreferences.bilingualExpandedTranslationLimit(keyboardContext)
+                    val dictionary = if (expandedBilingualSource.usesDictionary &&
+                        target == BilingualTranslationTarget.ENGLISH)
+                        CandidateGlossary.translations(expandedEntries.take(limit).map { it.text })
+                    else List(expandedEntries.size) { "" }
+                    for ((index, entry) in expandedEntries.withIndex()) {
+                        if (index >= limit) break
+                        if (!isActive) return@LaunchedEffect
+                        val text = entry.text
+                        if (text.isBlank() || dictionary.getOrElse(index) { "" }.isNotBlank() ||
+                            BilingualMemoryDictionary.lookup(text, target) != null ||
+                            CandidateModelTranslation.peek(text, target) != null) continue
+                        val result = translateCandidateWithPluginSerialized(keyboardContext, text, target)
+                        if (!isActive) return@LaunchedEffect
+                        result.getOrNull()?.let { CandidateModelTranslation.put(text, target, it) }
+                    }
+                }
                 val candidateQwerty = remember(configVersion, keyboardState, state.inputProfile,
                     inputPreferences.splitKeyboardEnabled, underlyingPage) {
                     val ascii = keyboardState is KeyboardLayoutState.English
@@ -2543,6 +2677,8 @@ fun KeyboardView(
                         qwertyGeometry = candidateQwerty,
                         floating = state.isFloatingMode,
                         singleCharacterSourceSize = if (singleCharFilter) allExpanded.size else 0,
+                        translationSource = expandedBilingualSource.takeIf { expandedBilingualActive },
+                        translationTarget = expandedBilingualTarget.takeIf { expandedBilingualActive },
                     ),
                     callbacks = CandidatePageCallbacks(
                         // 纵向展开候选列表只做上下滚动，禁止列表区左右横滑拖拽（候选栏顶条自身的左右拉收起不受影响）。
@@ -2562,6 +2698,22 @@ fun KeyboardView(
                         onCandidateLongPress = { entry ->
                             if (sentenceEdit != null) return@CandidatePageCallbacks
                             if (!expandedReady || !candidateState.value.expandedCandidatesLoaded) return@CandidatePageCallbacks
+                            val translatedWord = cs.expandedCandidates.getOrNull(entry.globalIndex)?.text
+                            val resolved = translatedWord?.takeIf { expandedBilingualActive }?.let {
+                                resolveBilingualTranslation(it, expandedBilingualSource, expandedBilingualTarget)
+                            }
+                            if (resolved != null && translatedWord != null) {
+                                // 展开页里长按有译文的候选＝直接输出译文；点按仍是中文，
+                                // 没有译文的候选继续走原来的自造词删除确认。
+                                val selected = if (callbacks.isCandidateSnapshotCurrent(cs)) entry.globalIndex
+                                    else callbacks.candidateMenu.updatedTapIndex(cs, entry.globalIndex, true)
+                                        ?: return@CandidatePageCallbacks
+                                onHapticFeedback?.invoke()
+                                callbacks.candidateBilingual.onCandidateTranslationSelect?.invoke(
+                                    selected, true, translatedWord, resolved.second, resolved.first,
+                                    expandedBilingualTarget)
+                                return@CandidatePageCallbacks
+                            }
                             // 长按删除自造词：与候选栏共用确认弹窗
                             val word = cs.expandedCandidates
                                 .getOrNull(entry.globalIndex)?.text

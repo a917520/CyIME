@@ -6,6 +6,7 @@ import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -51,6 +52,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -69,6 +73,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -76,6 +81,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.rime.RimeCandidate
 import com.kingzcheung.xime.service.ExpandedCandidatePager
+import com.kingzcheung.xime.settings.BilingualTranslationSource
+import com.kingzcheung.xime.settings.BilingualTranslationTarget
+import com.kingzcheung.xime.translate.BilingualMemoryDictionary
+import com.kingzcheung.xime.translate.CandidateModelTranslation
+import com.kingzcheung.xime.translate.resolveBilingualTranslation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -136,6 +146,10 @@ data class CandidatePageState(
     val singleCharacterSourceSize: Int = 0,
     /** 连续两个相同声母也要在切换音节时将左栏滚回首项。 */
     val railSyllableStart: Int? = null,
+    /** 双语译文模式（两者都非空才启用）：每个候选都保留上方译文槽，没有译文的项也同高，中文基线一致。
+     *  槽内译文由条目按「记忆词库 → 离线词典 → 模型缓存」现查，翻译到达即刷新，不随列表重排丢失。 */
+    val translationSource: BilingualTranslationSource? = null,
+    val translationTarget: BilingualTranslationTarget? = null,
 )
 
 /**
@@ -420,6 +434,11 @@ private fun CandidatePageContent(
                         ExpandedCandidatePager.flowRows(all.indices.toList(), all, rowWidthUnits)
                             .map { row -> row.map { state.candidates[it] } }
                     }
+                    // 双语展开页的补译请求由 KeyboardView 按词条发起（前 N 个词 + 0.3 秒防抖）；
+                    // 这里每个条目只负责显示：译文在条目内现查，缓存/记忆词库一到就刷新，不随列表重排丢失。
+                    val translationPair = state.translationSource?.let { source ->
+                        state.translationTarget?.let { target -> source to target }
+                    }
                     if (state.singleCharFilter && callbacks.onMoreSingleCharacters != null) {
                         val requestMore by rememberUpdatedState(callbacks.onMoreSingleCharacters)
                         // 一批候选只请求一次；只在显示「单字」时观察滚动，平时不预取。
@@ -467,6 +486,8 @@ private fun CandidatePageContent(
                                         onClick = { callbacks.onCandidateSelect(entry) },
                                         onLongClick = { callbacks.onCandidateLongPress?.invoke(entry) },
                                         textColor = state.textColor,
+                                        translationAccentColor = state.railAccentColor.takeIf { it.isSpecified } ?: state.textColor,
+                                        translationPair = translationPair,
                                         modifier = Modifier.testTag("expanded-candidate:${entry.globalIndex}")
                                     )
                                 }
@@ -673,6 +694,8 @@ private fun CandidatePageItem(
     onLongClick: (() -> Unit)? = null,
     showComment: Boolean = false,
     textSizeSp: Int = 18,
+    translationPair: Pair<BilingualTranslationSource, BilingualTranslationTarget>? = null,
+    translationAccentColor: Color = Color.Unspecified,
 ) {
     val displayComment = if (showComment) entry.comment.replace("~", "") else ""
     val annotated = remember(entry.text, displayComment, textColor, textSizeSp) {
@@ -706,6 +729,16 @@ private fun CandidatePageItem(
     val keyDown by interactionSource.collectIsPressedAsState()
     val isPressed = LocalKeyboardInputPreferences.current.keyHighlightEnabled && keyDown
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val translationStyle = candidateTranslationTextStyle(textSizeSp.sp, AppFonts.commentFontFamily)
+    val translationSlotHeight = with(LocalDensity.current) {
+        translationStyle.lineHeight.toDp() + CANDIDATE_TRANSLATION_BUBBLE_VERTICAL_PADDING * 2
+    }
+    val translationAccent = translationAccentColor.takeIf { it.isSpecified } ?: textColor
+    val translationBase = if (textColor.luminance() > 0.5f) Color(0xFF1B2024) else Color.White
+    val translationBubble = translationAccent.copy(alpha = 0.16f).compositeOver(translationBase)
+    val translationBorder = translationAccent.copy(alpha = 0.30f)
+    val translationShape = RoundedCornerShape(50)
+    val translationLift = (textSizeSp * 1.5f / 19f).dp
 
     Box(
         modifier = modifier.then(gamepadTarget(GamepadTargetKind.CANDIDATE))
@@ -722,11 +755,58 @@ private fun CandidatePageItem(
             .padding(horizontal = 4.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
-        BasicText(
-            text = annotated,
-            style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
-        )
+        if (translationPair == null) {
+            BasicText(
+                text = annotated,
+                style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+            )
+        } else {
+            // 译文在条目里现查：记忆词库/模型缓存的 revision 一变就重取，翻译到达或加载完成即刷新，
+            // 不依赖外层列表重算——修「展开页译文突然消失」（列表重排或批次取消都不再丢已到的译文）。
+            val (translationSource, translationTarget) = translationPair
+            val pluginRevision = CandidateModelTranslation.revision
+            val memoryRevision = BilingualMemoryDictionary.revision
+            val translation = remember(entry.text, translationSource, translationTarget, pluginRevision, memoryRevision) {
+                resolveBilingualTranslation(entry.text, translationSource, translationTarget)?.second.orEmpty()
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(translationSlotHeight), contentAlignment = Alignment.Center) {
+                    if (translation.isNotEmpty()) {
+                        Box(
+                            Modifier.testTag("expanded-translation-bubble:${entry.globalIndex}")
+                                .background(translationBubble, translationShape)
+                                .border(1.dp, translationBorder, translationShape)
+                                .padding(
+                                    horizontal = CANDIDATE_TRANSLATION_BUBBLE_HORIZONTAL_PADDING,
+                                    vertical = CANDIDATE_TRANSLATION_BUBBLE_VERTICAL_PADDING,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = translation,
+                                modifier = Modifier.offset(y = -translationLift)
+                                    .testTag("expanded-candidate-translation:${entry.globalIndex}"),
+                                color = textColor.copy(alpha = 0.85f),
+                                fontSize = translationStyle.fontSize,
+                                lineHeight = translationStyle.lineHeight,
+                                fontFamily = AppFonts.commentFontFamily,
+                                style = translationStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(0.5.dp))
+                BasicText(
+                    text = annotated,
+                    style = TextStyle(fontWeight = FontWeight.Normal, lineHeight = 25.sp,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)).withInputTextLocale(),
+                )
+            }
+        }
     }
 }
 

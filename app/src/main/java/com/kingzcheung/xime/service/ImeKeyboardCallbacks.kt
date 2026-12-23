@@ -11,6 +11,7 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.KeyboardHeightProfiles
 import com.kingzcheung.xime.ui.keyboard.KeyboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.CandidateMenuCallbacks
+import com.kingzcheung.xime.ui.keyboard.CandidateBilingualCallbacks
 import com.kingzcheung.xime.ui.keyboard.ClipboardCallbacks
 import com.kingzcheung.xime.ui.keyboard.FloatingCallbacks
 import com.kingzcheung.xime.ui.keyboard.GlideCallbacks
@@ -564,6 +565,11 @@ internal fun rememberImeKeyboardCallbacks(
                 },
                 onExtendCandidateStrip = { service.extendCandidateStrip() },
                 onSingleCharFilterOn = { service.loadSingleCharacterCandidates() },
+            ),
+            candidateBilingual = CandidateBilingualCallbacks(
+                onCandidateTranslationSelect = { index, global, primary, translation, origin, target ->
+                    service.keyRouter.selectCandidateTranslation(index, global, primary, translation, origin, target)
+                },
             ),
             clipboard = ClipboardCallbacks(
                 onClipboard = {},

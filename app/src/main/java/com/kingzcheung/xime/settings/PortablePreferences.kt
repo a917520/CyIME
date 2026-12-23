@@ -30,6 +30,8 @@ internal object PortablePreferences {
         "CorrectedSpelling" to Flag(SettingsPreferences.KEY_PREEDIT_LINE_CORRECTED, true),
         "WideCandidateSpacing" to Flag(SettingsPreferences.KEY_WIDE_CANDIDATE_SPACING, false),
         "LearnedMarks" to Flag(SettingsPreferences.KEY_SHOW_LEARNED_MARK, true),
+        "BilingualInput" to Flag(SettingsPreferences.KEY_BILINGUAL_INPUT, false),
+        "BilingualMemory" to Flag(SettingsPreferences.KEY_BILINGUAL_MEMORY_ENABLED, true),
         "SwipeUpHints" to Flag(SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, true),
         "SwipeDownHints" to Flag(SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED, true),
         "KeyPopup" to Flag(SettingsPreferences.KEY_SHOW_PRESS_BUBBLE, true),
@@ -66,6 +68,10 @@ internal object PortablePreferences {
         put("FontSize", SettingsPreferences.getCandidateTextSize(context))
         put("CandidateComments", SettingsPreferences.candidateCommentMode(context).name.lowercase())
         put("CandidateCommentContent", SettingsPreferences.candidateCommentContent(context).name.lowercase())
+        put("BilingualTranslationSource", SettingsPreferences.bilingualTranslationSource(context).name)
+        put("BilingualTranslationTarget", SettingsPreferences.bilingualTranslationTarget(context).name)
+        put("BilingualExpandedLimit", SettingsPreferences.bilingualExpandedTranslationLimit(context))
+        put("BilingualMemoryModel", SettingsPreferences.bilingualMemoryModel(context))
         put("LearnedMarkPen", prefs.getString(SettingsPreferences.KEY_LEARNED_MARK_STYLE, null) == "pen")
         put("PreeditPosition", if (SettingsPreferences.getInputTextLocation(context) ==
             SettingsPreferences.INPUT_TEXT_INPUT_BOX) "inline" else "candidate")
@@ -82,14 +88,23 @@ internal object PortablePreferences {
                         typing[name] = value
                     name in display || name == "LearnedMarkPen" -> appearance[name] = value
                 }
-            } else if (name == "FontSize" && !primitive.isString &&
-                primitive.content.toIntOrNull()?.let { it in CANDIDATE_TEXT_SIZE_MIN_SP..CANDIDATE_TEXT_SIZE_MAX_SP } == true) {
+            } else if (!primitive.isString && when (name) {
+                "FontSize" -> primitive.content.toIntOrNull()
+                    ?.let { it in CANDIDATE_TEXT_SIZE_MIN_SP..CANDIDATE_TEXT_SIZE_MAX_SP } == true
+                "BilingualExpandedLimit" -> primitive.content.toIntOrNull()
+                    ?.let { it in SettingsPreferences.MIN_BILINGUAL_EXPANDED_LIMIT..SettingsPreferences.MAX_BILINGUAL_EXPANDED_LIMIT } == true
+                else -> false
+            }) {
                 appearance[name] = value
             } else if (primitive.isString && when (name) {
                 "Theme" -> primitive.content in modes
                 "Accent" -> primitive.content in accents
                 "CandidateComments" -> primitive.content in setOf("auto", "show", "hide")
                 "CandidateCommentContent" -> primitive.content in setOf("pinyin", "gloss", "aux_code")
+                "BilingualTranslationSource" -> primitive.content in BilingualTranslationSource.entries.map { it.name }
+                "BilingualTranslationTarget" -> primitive.content in BilingualTranslationTarget.entries.map { it.name }
+                "BilingualMemoryModel" -> primitive.content == "auto" ||
+                    primitive.content.matches(Regex("[A-Za-z0-9|:._/-]{1,64}"))
                 "PreeditPosition" -> primitive.content in setOf("inline", "candidate")
                 else -> false
             }) appearance[name] = value
@@ -115,9 +130,13 @@ internal object PortablePreferences {
                 key != null -> edit.putBoolean(key, if (name == "Continuous") !value.boolean else value.boolean)
                 name == "Theme" -> edit.putInt("dark_mode", modes.indexOf(value.content))
                 name == "FontSize" -> edit.putInt("candidate_text_size", value.int)
+                name == "BilingualExpandedLimit" -> edit.putInt(SettingsPreferences.KEY_BILINGUAL_EXPANDED_LIMIT, value.int)
                 name == "CandidateComments" -> edit.putString(SettingsPreferences.KEY_CANDIDATE_COMMENT_MODE, value.content.uppercase())
                     .putBoolean(SettingsPreferences.KEY_SHOW_CANDIDATE_COMMENTS, value.content != "hide")
                 name == "CandidateCommentContent" -> edit.putString(SettingsPreferences.KEY_CANDIDATE_COMMENT_CONTENT, value.content.uppercase())
+                name == "BilingualTranslationSource" -> edit.putString(SettingsPreferences.KEY_BILINGUAL_TRANSLATION_SOURCE, value.content)
+                name == "BilingualTranslationTarget" -> edit.putString(SettingsPreferences.KEY_BILINGUAL_TRANSLATION_TARGET, value.content)
+                name == "BilingualMemoryModel" -> edit.putString(SettingsPreferences.KEY_BILINGUAL_MEMORY_MODEL, value.content)
                 name == "LearnedMarkPen" -> edit.putString(SettingsPreferences.KEY_LEARNED_MARK_STYLE, if (value.boolean) "pen" else "dot")
                 name == "PreeditPosition" -> edit.putString(SettingsPreferences.KEY_INPUT_TEXT_LOCATION,
                     if (value.content == "inline") SettingsPreferences.INPUT_TEXT_INPUT_BOX else SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR)

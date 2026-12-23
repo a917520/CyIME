@@ -92,6 +92,7 @@ data class KeyboardCallbacks(
     val t9: T9Callbacks = T9Callbacks(),
     val preeditEdit: PreeditEditCallbacks = PreeditEditCallbacks(),
     val candidateMenu: CandidateMenuCallbacks = CandidateMenuCallbacks(),
+    val candidateBilingual: CandidateBilingualCallbacks = CandidateBilingualCallbacks(),
     val clipboard: ClipboardCallbacks = ClipboardCallbacks(),
     val toolPanel: ToolPanelCallbacks = ToolPanelCallbacks(),
     val floating: FloatingCallbacks = FloatingCallbacks(),
@@ -415,6 +416,17 @@ data class CandidateMenuCallbacks(
     val onExtendCandidateStrip: (() -> Unit)? = null,
     /** 展开页已开「单字」且列表将尽时，服务层从当前引擎偏移继续读。 */
     val onSingleCharFilterOn: (() -> Unit)? = null,
+)
+
+/** 双语双栏输入：只处理候选上划译文，不经过 Rime 的中文选词/学习，也不改变候选注释。 */
+data class CandidateBilingualCallbacks(
+    /**
+     * [index] 是引擎当前页索引（[global] 为真时是展开页全局索引）；
+     * [primary]、[translation] 是手指按下时看到的那两条文字，服务层在入队前和入队后都会核对。
+     */
+    val onCandidateTranslationSelect: ((index: Int, global: Boolean, primary: String, translation: String,
+        origin: com.kingzcheung.xime.settings.CandidateTranslationOrigin,
+        target: com.kingzcheung.xime.settings.BilingualTranslationTarget) -> Unit)? = null,
 )
 
 /** 剪贴板面板、剪贴板搜索和表情搜索。见 [KeyboardCallbacks]。 */

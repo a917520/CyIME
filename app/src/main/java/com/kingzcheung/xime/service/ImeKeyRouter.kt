@@ -6,9 +6,13 @@ import com.kingzcheung.xime.keyboard.KeyboardPage
 import com.kingzcheung.xime.keyboard.MainType
 import com.kingzcheung.xime.keyboard.OverlayRoute
 import com.kingzcheung.xime.rime.RimeCandidate
+import com.kingzcheung.xime.rime.RimeProcessResult
 import com.kingzcheung.xime.rime.resolveRimeCandidateIndex
 import com.kingzcheung.xime.settings.DoublePinyinSchemes
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.BilingualTranslationTarget
+import com.kingzcheung.xime.settings.CandidateTranslationOrigin
+import com.kingzcheung.xime.translate.CandidateModelTranslation
 import com.kingzcheung.xime.ui.keyboard.KeyboardLayoutState
 import com.kingzcheung.xime.ui.keyboard.isT9Schema
 import com.kingzcheung.xime.util.FileLogger
@@ -61,6 +65,24 @@ internal fun CandidateState.canSpeculateLetterKey(): Boolean =
  * 原来照字母键判 Chinese，九键每次都在这里返回，按下先算从 12-08 写进来起一次没算过（平板 1.16.12 采样：没有一帧原生先算）。
  */
 internal fun t9DigitSpeculationKeyboard(state: KeyboardLayoutState): Boolean = state is KeyboardLayoutState.T9Pinyin
+
+/**
+ * 选完一个候选后 Rime 是否还留着后续组合。
+ * 非 T9 下选中句子的一部分时，已选段会进 commit、余下编码仍在 composition 里；
+ * 这时不能再按整句上屏清空候选栏。
+ */
+internal fun RimeProcessResult.leavesCompositionAfterSelection(): Boolean =
+    inputText.isNotEmpty() || preeditText.isNotEmpty() || candidates.isNotEmpty()
+
+/** 连续上划英文译文时，在英文词之间自动补一个空格；已有空白、中文后面或译文以标点开头时不补。 */
+internal fun needsTranslationWordSpace(before: CharSequence?, translation: String): Boolean {
+    val previous = before?.lastOrNull() ?: return false
+    val first = translation.firstOrNull() ?: return false
+    val latin = Character.UnicodeScript.LATIN
+    val prevIsEnglish = (previous.isLetter() && Character.UnicodeScript.of(previous.code) == latin) || previous in ".!?;:,"
+    val nextIsEnglish = first.isLetter() && Character.UnicodeScript.of(first.code) == latin
+    return prevIsEnglish && nextIsEnglish && !previous.isWhitespace() && !first.isWhitespace()
+}
 
 internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     /** 长按删除候选后的「撤销」（12-07）。 */
@@ -4092,9 +4114,11 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
 
     /** A rejected commit retains its original owner and text. Retry is an explicit user action. */
     internal suspend fun commitPreparedText(text: String, t9: Boolean, caret: CommitCaret = CommitCaret.NONE,
-        isPrivate: Boolean = false): TextCommitResult =
+        isPrivate: Boolean = false, preserveComposition: Boolean = false,
+        autoSpaceBeforeEnglish: Boolean = false): TextCommitResult =
         deliverCandidateCommit(PendingCandidateCommit(InputCommandOwner.requireOwner(), text, t9, learnSelection = false,
-            caret = caret, isPrivate = isPrivate))
+            caret = caret, isPrivate = isPrivate, preserveComposition = preserveComposition,
+            autoSpaceBeforeEnglish = autoSpaceBeforeEnglish))
 
     /**
      * 长按候选里的表情、点了一个肤色（12-07）：照常选这个候选（引擎、学习、组词剩下的编码都和点它一样），上屏时把原表情换成
@@ -4120,11 +4144,18 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         val pending = withEmojiTone(original)
         return pending.deliver(
             submit = { text -> withEditor {
-                if (pending.panelCommit) return@withEditor service.commitToolPanelItem(text)
-                if (pending.isPrivate) return@withEditor service.submitPrivateText(text, pending.caret)
+                val textToCommit = if (pending.autoSpaceBeforeEnglish) {
+                    val before = runCatching { service.currentInputConnection?.getTextBeforeCursor(1, 0) }.getOrNull()
+                    if (needsTranslationWordSpace(before, text)) " $text" else text
+                } else text
+                if (pending.panelCommit) return@withEditor service.commitToolPanelItem(textToCommit)
+                if (pending.isPrivate) return@withEditor service.submitPrivateText(textToCommit, pending.caret)
+                // 后续还有未选完的组合：不在这里接联想，免得联想盖住刚保留下来的候选。
+                if (pending.preserveComposition && !pending.t9)
+                    return@withEditor service.commitTextSilently(textToCommit, caret = pending.caret)
                 // 选中的联想词和前文怎么接，submitText 学这次上屏时已经连着上文一起记了（PredictionManager.recordInput），
                 // 不再另记一遍「上文最后一个字＋联想词」（以前这样记，同一次上屏里的字被算两次）。
-                service.submitText(text, pending.caret)
+                service.submitText(textToCommit, pending.caret)
             } },
             rejected = { withEditor {
                 pendingCandidateCommit = it
@@ -4135,6 +4166,15 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 // Learning failure is diagnostic; it must never undo accepted text.
                 if (it.t9 && it.learnSelection && !service.rimeEngine.t9MemorizeSelection(it.text)) {
                     FileLogger.w("ImeKeyRouter", "Selected T9 phrase was committed but learning failed (missing captured code or dictionary write failure)")
+                }
+                if (it.preserveComposition && !it.t9) {
+                    // Rime 里剩下的组合继续留着；让候选栏从引擎重新取回后续候选。
+                    withEditor {
+                        discardPendingCandidateCommit()
+                        service.keyboardViewModel.setCandidatePageExpanded(false)
+                        service.updateUI()
+                    }
+                    return@deliver
                 }
                 if (it.t9) service.rimeEngine.clearQueuedT9Composition() else service.rimeEngine.clearQueuedComposition()
                 withEditor {
@@ -4386,7 +4426,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     /** Read the Shift/drag state on release, before the gesture clears it. Resolve the displayed item's source. */
     private fun commitHeldCandidateEnglish(snapshot: CandidateState, index: Int, global: Boolean = false): Boolean {
         val screenShiftHeld = service.keyboardViewModel.shiftMode.value == com.kingzcheung.xime.viewmodel.ShiftMode.HELD
-        if (!com.kingzcheung.xime.gloss.CandidateGlossary.swapHeld(screenShiftHeld) || !chineseKeyboardActive()) return false
+        if (!com.kingzcheung.xime.gloss.CandidateGlossary.isLoaded ||
+            !com.kingzcheung.xime.gloss.CandidateGlossary.swapHeld(screenShiftHeld) || !chineseKeyboardActive()) return false
         val english = snapshot.englishForHeldSelection(index, global) ?: return false
         val expanded = if (global) snapshot.expandedCandidates[index] else null
         val t9 = isT9Schema(service.uiState.value.currentSchemaId)
@@ -4396,6 +4437,81 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         com.kingzcheung.xime.gloss.CandidateGlossary.t9NextHeld.value = false
         if (screenShiftHeld) service.keyboardViewModel.onCharacterTyped()
         return true
+    }
+
+    /**
+     * 双语双栏：在候选上向上滑后上屏它的完整译文。中文原词照常走 Rime select/学习
+     * （用户 12-23：恢复中文输入习惯，输出译文也记原词调频），只是上屏文字换成译文；
+     * 句子只选到一段时保留余下组合继续选。
+     *
+     * 手指可能在按着时经过一次候选刷新：只在按下时的原词、译文和当前源快照都仍对应同一条候选时才提交，
+     * 不能把旧译文套到新候选上。记忆词库/词典译文/插件缓存各自的核对见 [validatedTranslation]。
+     */
+    private fun validatedTranslation(offered: String?, primary: String, translation: String,
+        origin: CandidateTranslationOrigin, target: BilingualTranslationTarget): String? {
+        if (SettingsPreferences.bilingualTranslationTarget(service) != target) return null
+        val source = SettingsPreferences.bilingualTranslationSource(service)
+        return when (origin) {
+            CandidateTranslationOrigin.MEMORY -> {
+                if (!SettingsPreferences.isBilingualMemoryEnabled(service) || offered != primary) null
+                else com.kingzcheung.xime.translate.BilingualMemoryDictionary.lookup(primary, target)
+                    ?.takeIf { it == translation }
+            }
+            CandidateTranslationOrigin.DICTIONARY -> {
+                if (!source.usesDictionary || target != BilingualTranslationTarget.ENGLISH) null
+                else com.kingzcheung.xime.gloss.CandidateGlossary.translationToCommit(
+                    offered, primary, translation)
+            }
+            CandidateTranslationOrigin.PLUGIN -> {
+                if (!source.usesPlugin || offered != primary) null
+                else CandidateModelTranslation.peek(primary, target)?.takeIf { it == translation }
+            }
+        }
+    }
+
+    internal fun selectCandidateTranslation(index: Int, global: Boolean, primary: String, translation: String,
+        origin: CandidateTranslationOrigin, target: BilingualTranslationTarget) {
+        forgetUndo.dismiss()
+        if (usesDirectFieldInput || hasPendingCandidateCommit || !chineseKeyboardActive() ||
+            !com.kingzcheung.xime.settings.SettingsPreferences.isBilingualInputEnabled(service)) return
+        val snapshot = service.candidateState.value
+        val offered = if (global) snapshot.expandedCandidates.getOrNull(index)?.text else snapshot.candidates.getOrNull(index)
+        val english = validatedTranslation(offered, primary, translation, origin, target) ?: return
+        service.composeViewRef?.let { service.feedbackManager.performKeyPressEffect(view = it) }
+        val t9 = isT9Schema(service.uiState.value.currentSchemaId)
+        postRimeJob("select_translation") {
+            if (!chineseKeyboardActive() ||
+                !com.kingzcheung.xime.settings.SettingsPreferences.isBilingualInputEnabled(service)) return@postRimeJob
+            val current = service.candidateState.value
+            val currentOffered = if (global) current.expandedCandidates.getOrNull(index)?.text else current.candidates.getOrNull(index)
+            if (validatedTranslation(currentOffered, primary, translation, origin, target) != english) return@postRimeJob
+            val stillSameCandidate = if (global) snapshot.stillOffers(current, index, snapshot.expandedCandidates.getOrNull(index))
+                else snapshot.stillOffers(current, index, null)
+            if (!stillSameCandidate) return@postRimeJob
+            if (t9) {
+                // 九键的分段提交由 T9 控制器管理，译文仍按原来的整次提交走。
+                commitPreparedText(english, t9 = true, autoSpaceBeforeEnglish = true)
+                return@postRimeJob
+            }
+            val currentAction = if (global) null else current.candidateActions.getOrNull(index)
+            if (currentAction?.isPluginCandidate == true) {
+                // 插件自有候选不经过 Rime，没有可保留的原生组合段。
+                commitPreparedText(english, t9 = false, autoSpaceBeforeEnglish = true)
+                return@postRimeJob
+            }
+            val rimeIndex = when {
+                global -> index
+                currentAction != null && currentAction.engineIndex >= 0 -> currentAction.engineIndex
+                else -> resolveRimeCandidateIndex(index, primary, service.rimeEngine.getCandidates().toList())
+            }
+            // 让 Rime 像正常点选一样消费当前这一段，拿到剩下的编码/候选；上屏的仍是译文。
+            // 选中的中文原词照常进用户词库调频（用户 12-23：恢复中文输入原本的学习习惯，
+            // 译文输出也要记原文），与普通点选同一条引擎路径。
+            val selection = service.rimeEngine.selectCandidateAtRevision(rimeIndex, current.engineRevision, global = global)
+                ?: return@postRimeJob
+            commitPreparedText(english, t9 = false, preserveComposition = selection.leavesCompositionAfterSelection(),
+                autoSpaceBeforeEnglish = true)
+        }
     }
 
     /**

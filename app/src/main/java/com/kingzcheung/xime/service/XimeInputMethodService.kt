@@ -1758,6 +1758,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         bottomButtons = SettingsPreferences.getBottomButtons(this@XimeInputMethodService))
                 }
                 SettingsPreferences.KEY_CHINESE_PREDICTION -> onPredictionSettingChanged()
+                // 双栏输入和候选注释共用候选中英词典，但由独立开关按需加载/释放；加载完 revision 会刷新候选栏。
+                SettingsPreferences.KEY_BILINGUAL_INPUT -> com.kingzcheung.xime.gloss.CandidateGlossary.prepare(this)
                 SettingsPreferences.KEY_DIRECT_COMPLETION, EnglishPhrases.PREF_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_CAPITAL_I_KEY,
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_TYPO_CORRECTION_KEY -> keyRouter.refreshDirectWordCompletion()

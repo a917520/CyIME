@@ -104,6 +104,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -246,6 +248,8 @@ data class CandidateBarCallbacks(
     val onSaveQuickActions: (() -> Unit)? = null,
     val onEditQuickActions: (() -> Unit)? = null,
     val allowSingleCharacterEdit: Boolean = false,
+    /** 双语双栏：在某个中文候选上向上滑动，上屏该候选自己的完整译文。 */
+    val onCandidateTranslationSelect: ((Int) -> Unit)? = null,
 )
 
 @Composable
@@ -433,6 +437,7 @@ fun CandidateBar(
     val displayCandidates: List<String>
     val displayAssociation: List<String>
     val displayComments: List<String>
+    val displayTranslations: List<String>
     val hasAnyMore: Boolean
     val showInputTextRow: Boolean
     val showLeftIcon: Boolean
@@ -442,6 +447,7 @@ fun CandidateBar(
             displayCandidates = emptyList()
             displayAssociation = emptyList()
             displayComments = emptyList()
+            displayTranslations = emptyList()
             hasAnyMore = false
             showLeftIcon = true
         }
@@ -449,6 +455,7 @@ fun CandidateBar(
             // 候选栏只排放得下的几个，其余可左右滑动查看；展开列表接到候选栏时也全部可滑到（只排可见的几个）。
             displayCandidates = s.candidates
             displayComments = s.comments
+            displayTranslations = s.translations
 
             hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
@@ -461,11 +468,13 @@ fun CandidateBar(
             hasAnyMore = CandidateBarState.showsExpand(s)
             showLeftIcon = false
             displayComments = s.comments
+            displayTranslations = emptyList()
         }
         is CandidateBarState.EnglishCandidates -> {
             displayCandidates = s.candidates.take(20)
             displayComments = s.comments
             displayAssociation = emptyList()
+            displayTranslations = emptyList()
             hasAnyMore = false
             showLeftIcon = false
         }
@@ -473,6 +482,7 @@ fun CandidateBar(
             displayCandidates = s.candidates.take(20)
             displayComments = emptyList()
             displayAssociation = emptyList()
+            displayTranslations = emptyList()
             hasAnyMore = false
             showLeftIcon = true
         }
@@ -480,6 +490,7 @@ fun CandidateBar(
             displayCandidates = s.candidates.take(20)
             displayComments = s.comments
             displayAssociation = emptyList()
+            displayTranslations = emptyList()
             hasAnyMore = false
             showLeftIcon = false
         }
@@ -488,6 +499,7 @@ fun CandidateBar(
         is KeyboardPage.Overlay -> page.route !is OverlayRoute.Clipboard
         else -> true
     }
+    val bilingualActive = displayTranslations.any { it.isNotBlank() }
 
     // 在候选栏上往左拉开展开页：有更多候选、还没展开、不是滑行预览时才拉得动；展开着往右拉收回（11-21，合并后方向反了改回）。
     // 只在设置「候选滑到头回弹展开」打开时有（11-21 他：默认关，关着时和 1.15.101 一样只有 ▾/▴）。
@@ -824,12 +836,13 @@ fun CandidateBar(
                     candidates = if (previewAssociations) displayAssociation else displayCandidates,
                     associations = if (previewAssociations) emptyList() else displayAssociation,
                     comments = displayComments,
+                    translations = displayTranslations,
                     visuals = protectedVisuals, callbacks = stripCallbacks,
                     fontSize = candidateTextSize.sp,
                     // 铺满栏高：候选上下的留白、候选之间的空隙点下去也算点最近的候选（#274）。
                     modifier = Modifier.fillMaxSize().candidateGapTaps(),
                     commentMode = commentsAllowed,
-                    commentsAreGlosses = commentsAreGlosses && state is CandidateBarState.ChineseCandidates,
+                    commentsAreGlosses = commentsAreGlosses && state is CandidateBarState.ChineseCandidates && !bilingualActive,
                     highlightIndex = (state as? CandidateBarState.ChineseCandidates)?.highlightIndex ?: 0,
                     // 纯联想：高亮跟着「下一项」走，没有高亮时一个都不标（和原来的联想行一样）。
                     associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
@@ -1560,6 +1573,37 @@ internal fun candidatePrimaryTextStyle(
 internal fun candidateTwoLineTextStyle(primary: TextStyle, fontSize: androidx.compose.ui.unit.TextUnit) =
     primary.copy(fontSize = fontSize, lineHeight = (fontSize.value * CANDIDATE_TWO_LINE_SPACING).sp)
 
+/** 双栏候选上方译文：比主候选小一档，仍随「候选字大小」一起缩放；量宽和绘制共用这一份样式。 */
+internal fun candidateTranslationTextStyle(
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+): TextStyle = TextStyle(
+    fontSize = (fontSize.value * 0.56f).sp,
+    fontFamily = fontFamily,
+    fontWeight = FontWeight.Normal,
+    // 拉丁小写 y/g/p 的下伸部会超出紧行高；这里至少留到字号的 0.78，气泡才不会切掉译文底部。
+    lineHeight = (fontSize.value * 0.78f).sp,
+    // 行高多出来的空间在基线上下平分，字母（连同下伸部）的视觉中心才落在气泡正中。
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+    ),
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+)
+
+/** 双栏候选的两行文字（译文在上、主语言在下）要放进现有的 44dp 候选行，中文行距略收紧。 */
+internal fun bilingualPrimaryLineHeight(fontSize: androidx.compose.ui.unit.TextUnit) =
+    (fontSize.value * 1.12f).sp
+
+/** 双栏上层译文气泡：文字内边距和圆角。无译文的同排候选会留出同高的空槽，保证下层中文对齐。 */
+internal val CANDIDATE_TRANSLATION_BUBBLE_HORIZONTAL_PADDING = 5.dp
+internal val CANDIDATE_TRANSLATION_BUBBLE_VERTICAL_PADDING = 0.5.dp
+private val CANDIDATE_TRANSLATION_LAYER_GAP = 0.5.dp
+private val CANDIDATE_TRANSLATION_BUBBLE_BORDER = 1.dp
+private val CANDIDATE_TRANSLATION_BUBBLE_SHAPE = RoundedCornerShape(50)
+// 拉丁回退字形的实际字形比行盒中心偏下；气泡内再上提一点，让译文在视觉上居中。
+private val CANDIDATE_TRANSLATION_TEXT_OPTICAL_OFFSET = 1.5.dp
+
 /** 当前候选中用户以前打过的词（按文字），由键盘根部提供。 */
 internal val LocalLearnedCandidates = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
 
@@ -1708,12 +1752,21 @@ fun CandidateItem(
     /** 比整条还宽的长候选缩小后的字号／两行，见 [CandidateFit]；平常为空。 */
     fit: CandidateFit? = null,
     allowSingleCharacterEdit: Boolean = false,
+    /** 双语双栏：非空时显示在主候选上方；主候选仍点按上屏，向上滑动才调用 [onTranslationSwipe]。 */
+    translation: String = "",
+    onTranslationSwipe: (() -> Unit)? = null,
+    /** 当前整排处于双栏模式：即使这一项没有译文，也留出上层空槽，让下层主输入与有译文的候选对齐。 */
+    bilingualCell: Boolean = false,
 ) {
     // 登记位置给 Shift 拖动：从 Shift 拖到这里松手，按住 Shift 选它（释义模式上屏英文）。
     val dragSpace = LocalKeyDragSpace.current
     val dropBounds = remember(dragSpace) { CandidateHitBounds(dragSpace::bounds) }
     val currentClick by rememberUpdatedState(onClick)
     val currentLongClick by rememberUpdatedState(onLongClick)
+    val currentTranslationSwipe by rememberUpdatedState(onTranslationSwipe)
+    val bilingual = bilingualCell || translation.isNotEmpty()
+    // 双栏的纵向手势要让位于上划译文；长按仍走原来的候选固定/删除卡片，不再抢作整句拖选。
+    val sentenceGestures = !bilingual && onSentenceSelection != null
     DisposableEffect(dropBounds, interactive) {
         if (interactive) CandidateDropTargets.shared.register(dropBounds, dropBounds::read) { currentClick() }
         onDispose {
@@ -1726,8 +1779,11 @@ fun CandidateItem(
             .then(if (interactive) Modifier.onGloballyPositioned(dropBounds::placed) else Modifier)
             // 手柄：从键盘第一行往上走进候选栏，A 上屏（1.16）。藏在栏边的那个不登记，走到边时栏先滑一格。
             .then(if (interactive) gamepadTarget(GamepadTargetKind.CANDIDATE) else Modifier)
-            .height(if (fit?.twoLines == true) maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
-                else candidateItemHeight(fontSize))
+            .height(when {
+                bilingual -> LocalCandidateRowHeight.current
+                fit?.twoLines == true -> maxOf(candidateItemHeight(fontSize), LocalCandidateRowHeight.current - 4.dp)
+                else -> candidateItemHeight(fontSize)
+            })
             .then(when {
                 !isSelected -> Modifier
                 selectionFill == null -> Modifier.clip(RoundedCornerShape(5.dp)).background(accentColor.copy(alpha = 0.2f))
@@ -1736,16 +1792,146 @@ fun CandidateItem(
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()))
                 }
             })
-            .semantics { selected = isSelected }
+            .semantics {
+                selected = isSelected
+                if (interactive && bilingual && onTranslationSwipe != null) {
+                    customActions = listOf(CustomAccessibilityAction("输入译文：$translation") {
+                        currentTranslationSwipe?.invoke()
+                        true
+                    })
+                }
+            }
             // 鼠标右键 = 长按（出固定 / 删除卡片），见 secondaryClick。
             .then(if (interactive && onLongClick != null) Modifier.secondaryClick { currentLongClick?.invoke() } else Modifier)
             .then(if (interactive) Modifier.combinedClickable(
                 onClick = onClick,
-                onLongClick = if (onSentenceSelection == null) onLongClick else null
+                onLongClick = if (!sentenceGestures) onLongClick else null
             ) else Modifier)
-            .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
+            .withCandidateTranslationSwipeUp(interactive && bilingual && onTranslationSwipe != null) {
+                currentTranslationSwipe?.invoke()
+            }
+            .padding(horizontal = horizontalPadding, vertical = if (bilingual) 0.dp else CANDIDATE_ITEM_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (bilingual) {
+            val weight = if (isSelected) LocalSelectedCandidateWeight.current else FontWeight.Normal
+            val foreground = when {
+                !isSelected -> textColor
+                weight != FontWeight.Normal -> selectedTextColor
+                else -> textColor
+            }
+            val translated = candidateTranslationTextStyle(fontSize, commentFontFamily).copy(shadow = textShadow)
+            val primary = candidatePrimaryTextStyle(fontSize, candidateFontFamily, weight)
+                .copy(lineHeight = bilingualPrimaryLineHeight(fontSize), shadow = textShadow)
+                .withInputTextLocale()
+            val density = LocalDensity.current
+            val translationSlotHeight = with(density) {
+                translated.lineHeight.toDp() + CANDIDATE_TRANSLATION_BUBBLE_VERTICAL_PADDING * 2
+            }
+            // 气泡用不透底的浅色填充 + 描边，不再把强调色透明叠在选中底色上：
+            // 选中项的整格底和上方气泡在颜色、边界上都明确分开。深浅主题各自取中性底。
+            val bubbleBase = if (textColor.luminance() > 0.5f) Color(0xFF1B2024) else Color.White
+            val bubbleColor = accentColor.copy(alpha = if (isSelected) 0.28f else 0.16f).compositeOver(bubbleBase)
+            val bubbleBorder = accentColor.copy(alpha = if (isSelected) 0.55f else 0.30f)
+            val commentColor = if (isSelected) foreground.copy(alpha = if (opaqueComment) 1f else 0.6f)
+                else textColor.copy(alpha = if (opaqueComment) 1f else 0.5f)
+            // 上层只放译文；没有完整译文时仍占同高空槽。下层始终是主输入，并可带原有注释、纠错和学习标记。
+            val secondary = when {
+                correction.isNotEmpty() -> correctionAnnotatedString(correction, commentColor, LocalCorrectionFullScheme.current)
+                translation.isEmpty() && comment.isNotEmpty() -> AnnotatedString(comment)
+                else -> null
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.testTag("bar-candidate-bilingual:$index"),
+            ) {
+                Box(Modifier.height(translationSlotHeight), contentAlignment = Alignment.Center) {
+                    if (translation.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .testTag("candidate-translation-bubble:$index")
+                                // 不裁剪子节点：放大字体时字形下伸部仍能画完；圆角只作用于底色和描边。
+                                .background(bubbleColor, CANDIDATE_TRANSLATION_BUBBLE_SHAPE)
+                                .border(CANDIDATE_TRANSLATION_BUBBLE_BORDER, bubbleBorder, CANDIDATE_TRANSLATION_BUBBLE_SHAPE)
+                                .padding(
+                                    horizontal = CANDIDATE_TRANSLATION_BUBBLE_HORIZONTAL_PADDING,
+                                    vertical = CANDIDATE_TRANSLATION_BUBBLE_VERTICAL_PADDING,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = translation,
+                                modifier = Modifier
+                                    .offset(y = -CANDIDATE_TRANSLATION_TEXT_OPTICAL_OFFSET)
+                                    .testTag("candidate-translation:$index"),
+                                color = if (isSelected) selectedTextColor else textColor.copy(alpha = 0.84f),
+                                fontSize = translated.fontSize,
+                                lineHeight = translated.lineHeight,
+                                fontWeight = FontWeight.Normal,
+                                fontFamily = commentFontFamily,
+                                style = translated,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(CANDIDATE_TRANSLATION_LAYER_GAP))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (ExtHanGlyphs.mayNeed(text)) {
+                        Text(
+                            text = ExtHanGlyphs.styled(text),
+                            modifier = Modifier.testTag("candidate-primary:$index"),
+                            color = foreground,
+                            fontSize = fontSize,
+                            maxLines = 1,
+                            fontFamily = candidateFontFamily,
+                            style = primary,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Text(
+                            text = text,
+                            modifier = Modifier.testTag("candidate-primary:$index"),
+                            color = foreground,
+                            fontSize = fontSize,
+                            maxLines = 1,
+                            fontFamily = candidateFontFamily,
+                            style = primary,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (learned) {
+                        val pen = LocalLearnedMarkPen.current
+                        val markBox = learnedMarkBox(fontSize, pen)
+                        Spacer(Modifier.width(with(density) { learnedMarkGap(fontSize).toDp() }))
+                        val markModifier = Modifier
+                            // 和普通单行候选一致：点/笔贴在字顶右上角，不能落到字行中间变成标点。
+                            .align(Alignment.Top)
+                            .padding(top = with(density) { markBox.top.toDp() })
+                            .size(with(density) { markBox.size.toDp() })
+                            .testTag("candidate-learned:$index")
+                        if (pen) androidx.compose.material3.Icon(
+                            Icons.Filled.Edit, contentDescription = null, tint = accentColor, modifier = markModifier)
+                        else Box(markModifier.background(accentColor, androidx.compose.foundation.shape.CircleShape))
+                    }
+                    if (secondary != null) {
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            text = secondary,
+                            color = commentColor,
+                            fontSize = (fontSize.value * 11f / 19f).sp,
+                            lineHeight = (fontSize.value * 0.75f).sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = 1,
+                            fontFamily = commentFontFamily,
+                            style = LocalTextStyle.current.copy(shadow = textShadow),
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        } else {
         val textSize = fit?.fontSize ?: fontSize
         val twoLineWidth = fit?.takeIf { it.twoLines }?.textWidth
         val weight = if (isSelected) LocalSelectedCandidateWeight.current else FontWeight.Normal
@@ -1769,7 +1955,7 @@ fun CandidateItem(
             .wrapContentHeight(unbounded = true) else Modifier.candidateBaseline(textSize)
         val lines = if (twoLineWidth != null) 2 else 1
         val highlight = if (index == 0) LocalSentenceCandidateHighlight.current else null
-        val mode = candidatePrimaryMode(text, index, interactive, onSentenceSelection != null, highlight)
+        val mode = candidatePrimaryMode(text, index, interactive, sentenceGestures, highlight)
         if (mode == CandidatePrimaryMode.PLAIN) {
             // 手机字体缺字形的字（𰻝 biang 这类扩展区字）用内置补字字体画，见 ExtHanGlyphs；其余候选照旧走纯文字。
             if (ExtHanGlyphs.mayNeed(text)) Text(text = ExtHanGlyphs.styled(text), modifier = textModifier, color = foreground,
@@ -1834,6 +2020,7 @@ fun CandidateItem(
                 style = LocalTextStyle.current.copy(shadow = textShadow),
                 overflow = TextOverflow.Ellipsis,
             )
+        }
         }
     }
 }
@@ -2799,6 +2986,8 @@ internal fun FixedCandidateStrip(
      * 露全它就滑到头了；一屏没排满时调 [onNearEnd] 接上后面的。
      */
     firstScreenOnly: Boolean = false,
+    /** 双语双栏输入：与 [candidates] 平行的译文；空串表示这一条只显示主语言。 */
+    translations: List<String> = emptyList(),
 ) {
     // 首尾长候选连同注释会试十多种换行排版，候选列表局部更新时复用这些结果。
     val measurer = rememberTextMeasurer(cacheSize = 32)
@@ -2871,8 +3060,12 @@ internal fun FixedCandidateStrip(
         val fullCorrectionScheme = LocalCorrectionFullScheme.current
         val twoLineHeight = LocalCandidateRowHeight.current - 4.dp
         val selectedWeight = LocalSelectedCandidateWeight.current
-        val window = remember(selectedWeight, twoLineHeight, viewport, all, candidates.size, shownComments, commentsAreGlosses, scrollable, focused, selectedIndex, fontSize, density, measurer, textWidths, inheritedTextStyle, showNumberLabels, itemSpacing, itemPadding, constraints.maxWidth, AppFonts.candidateFontFamily, AppFonts.commentFontFamily, localGap, learnedCandidates, learnedPen, correctedCandidates, fullCorrectionScheme, firstScreenOnly) {
+        val bilingualRow = translations.any { it.isNotBlank() }
+        val window = remember(selectedWeight, twoLineHeight, viewport, all, candidates.size, shownComments, commentsAreGlosses, scrollable, focused, selectedIndex, fontSize, density, measurer, textWidths, inheritedTextStyle, showNumberLabels, itemSpacing, itemPadding, constraints.maxWidth, AppFonts.candidateFontFamily, AppFonts.commentFontFamily, localGap, learnedCandidates, learnedPen, correctedCandidates, fullCorrectionScheme, firstScreenOnly, translations) {
             fun weightAt(index: Int) = if (index == selectedIndex) selectedWeight else FontWeight.Normal
+            fun translationAt(index: Int) = translations.getOrNull(index).orEmpty()
+            fun bilingualAt(index: Int) = index < candidates.size && translationAt(index).isNotEmpty()
+            val bubbleHorizontalPaddingPx = with(density) { CANDIDATE_TRANSLATION_BUBBLE_HORIZONTAL_PADDING.roundToPx() }
             val bodyWidths = HashMap<Int, Int>()
             fun bodyWidth(index: Int): Int = bodyWidths.getOrPut(index) {
                 val numbered = index < candidates.size
@@ -2883,19 +3076,35 @@ internal fun FixedCandidateStrip(
             }
             // 学习标记画在字后面，不往字里挪，量宽度时一样算上（[learnedMarkReservedPx]）。
             fun markWidth(index: Int, followed: Boolean): Int =
-                if (index < candidates.size && all[index] in learnedCandidates)
-                    with(density) { learnedMarkReservedPx(fontSize, learnedPen, itemPadding, followed) } else 0
+                if (index < candidates.size && all[index] in learnedCandidates) {
+                    if (bilingualRow) with(density) {
+                        kotlin.math.ceil(learnedMarkGap(fontSize) + learnedMarkBox(fontSize, learnedPen).size.toPx() - 0.01f).toInt()
+                    } else with(density) { learnedMarkReservedPx(fontSize, learnedPen, itemPadding, followed) }
+                } else 0
+            fun secondaryTextAt(index: Int): AnnotatedString {
+                val correctionText = if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else ""
+                if (correctionText.isNotEmpty()) return candidateSecondaryText("", correctionText, fullCorrectionScheme)
+                // 上层已有译文时，下层只放主输入（和原有纠错）；没有译文的候选保留用户设置的注释。
+                if (bilingualAt(index)) return AnnotatedString("")
+                return candidateSecondaryText(shownComments.getOrElse(index) { "" }, "", fullCorrectionScheme)
+            }
             val fullWidths = HashMap<Int, Int>()
             fun widthAt(index: Int): Int = fullWidths.getOrPut(index) {
-                val secondaryText = candidateSecondaryText(shownComments.getOrElse(index) { "" },
-                    if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else "", fullCorrectionScheme)
+                val secondaryText = secondaryTextAt(index)
                 val secondary = if (secondaryText.isEmpty()) 0 else textWidths.of(secondaryText,
                     inheritedTextStyle.merge(TextStyle(fontSize = (fontSize.value * 11f / 19f).sp,
                         fontWeight = FontWeight.Normal, fontFamily = AppFonts.commentFontFamily))) + with(density) { 3.dp.roundToPx() }
-                bodyWidth(index) + markWidth(index, secondaryText.isNotEmpty()) + secondary
+                val primaryColumn = bodyWidth(index) + markWidth(index, secondaryText.isNotEmpty()) + secondary
+                if (!bilingualAt(index)) primaryColumn else {
+                    // 气泡宽度要算上内边距；一列取「气泡+外留白」与「下层主输入+标记/纠错」的较宽者。
+                    val bubble = textWidths.of(AnnotatedString(translationAt(index)),
+                        candidateTranslationTextStyle(fontSize, AppFonts.commentFontFamily)) +
+                        bubbleHorizontalPaddingPx * 2 + with(density) { 2 * itemPadding.roundToPx() }
+                    maxOf(primaryColumn, bubble)
+                }
             }
             // 纠错标记和拼音仍要完整。只有释义可以越过本段右边界。
-            val glossBodyWidthAt: ((Int) -> Int?)? = if (commentsAreGlosses && shownComments.isNotEmpty()) { index ->
+            val glossBodyWidthAt: ((Int) -> Int?)? = if (!bilingualRow && commentsAreGlosses && shownComments.isNotEmpty()) { index ->
                 if (index !in candidates.indices || shownComments.getOrNull(index).isNullOrEmpty() || !correctedCandidates[all[index]].isNullOrEmpty()) null
                 else bodyWidth(index) + markWidth(index, true)
             } else null
@@ -2929,6 +3138,8 @@ internal fun FixedCandidateStrip(
                 return null
             }
             fun measureFit(index: Int): CandidateFit? {
+                // 双栏候选的字号和两行都归双栏排版所有：不套单行注释的缩字/折行，保持译文和中文都能看全。
+                if (bilingualRow && index < candidates.size) return null
                 val full = widthAt(index)
                 if (full <= constraints.maxWidth) return null
                 val text = AnnotatedString(candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size))
@@ -3022,7 +3233,8 @@ internal fun FixedCandidateStrip(
                 selectionFill = itemDrawsFill,
                 onFocusedBounds = { focusedBounds = it; focusedOnScreen = true },
                 onFocusedGone = { focusedOnScreen = false },
-                firstScreenOnly = firstScreenOnly)
+                firstScreenOnly = firstScreenOnly,
+                translations = translations)
             return@BoxWithConstraints
         }
         val showDividers = candidateDividersShown(itemSpacing, itemPadding)
@@ -3035,6 +3247,7 @@ internal fun FixedCandidateStrip(
             segmentIndices.forEachIndexed { position, index ->
                 // 联想按词定身份：按下后联想换了一组，手指松开不选中换上来的那个词（和展开页一样）。
                 androidx.compose.runtime.key(index, if (index < candidates.size) "" else all[index]) {
+                val translated = if (index < candidates.size) translations.getOrElse(index) { "" } else ""
                 CandidateItem(candidateNumberedText(all[index], index, showNumberLabels && index < candidates.size), index, {
                     if (index < candidates.size) callbacks.onCandidateSelect(index)
                     else callbacks.onAssociationSelect?.invoke(index - candidates.size)
@@ -3058,7 +3271,12 @@ internal fun FixedCandidateStrip(
                     onSentenceSelectionEnd = callbacks.onSentenceSelectionEnd.takeIf { index == 0 && !showNumberLabels },
                     learned = index < candidates.size && all[index] in learnedCandidates,
                     correction = if (index < candidates.size) correctedCandidates[all[index]].orEmpty() else "",
-                    selectionFill = itemDrawsFill, horizontalPadding = itemPadding, fit = window.fits[index])
+                    selectionFill = itemDrawsFill, horizontalPadding = itemPadding, fit = window.fits[index],
+                    bilingualCell = bilingualRow && index < candidates.size,
+                    translation = translated,
+                    onTranslationSwipe = callbacks.onCandidateTranslationSelect?.let { select ->
+                        translated.takeIf { it.isNotEmpty() }?.let { { select(index) } }
+                    })
                 }
             }
         }
@@ -3087,8 +3305,10 @@ private fun ScrollableCandidateRow(
     onFocusedBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     onFocusedGone: () -> Unit,
     firstScreenOnly: Boolean = false,
+    translations: List<String> = emptyList(),
 ) {
     val start = shown.first.takeUnless { shown.isEmpty() } ?: 0
+    val bilingualRow = translations.any { it.isNotBlank() }
     val showDividers = candidateDividersShown(itemSpacing, itemPadding)
     val itemDividerColor = candidateDividerColor(visuals.textColor)
     // 新编码或键盘焦点换了一屏：直接从那一屏开始，不带上一次滑到的位置。
@@ -3208,6 +3428,7 @@ private fun ScrollableCandidateRow(
             if (index == focused) DisposableEffect(Unit) { onDispose { onFocusedGone() } }
             // 选中的候选停在栏边被藏起来：选中底色也先不画。
             if (index == focused && hidden) SideEffect { onFocusedGone() }
+            val translated = if (numbered) translations.getOrElse(index) { "" } else ""
             CandidateItem(candidateNumberedText(all[index], index, showNumberLabels && numbered), index, {
                 if (numbered) callbacks.onCandidateSelect(index)
                 else callbacks.onAssociationSelect?.invoke(index - candidates.size)
@@ -3229,7 +3450,12 @@ private fun ScrollableCandidateRow(
                 learned = numbered && all[index] in LocalLearnedCandidates.current,
                 correction = if (numbered) corrections[all[index]].orEmpty() else "",
                 selectionFill = selectionFill,
-                interactive = !hidden, horizontalPadding = itemPadding, fit = fits[index])
+                interactive = !hidden, horizontalPadding = itemPadding, fit = fits[index],
+                bilingualCell = bilingualRow && numbered,
+                translation = translated,
+                onTranslationSwipe = callbacks.onCandidateTranslationSelect?.let { select ->
+                    translated.takeIf { it.isNotEmpty() }?.let { { select(index) } }
+                })
         }
     }
 }
