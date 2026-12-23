@@ -5,7 +5,6 @@ on:
 
 permissions:
   contents: write
-  actions: write
 
 jobs:
   apply:
@@ -23,12 +22,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git apply --whitespace=nowarn fork-update.patch
-          git rm -f fork-update.patch .github/workflows/apply-fork-update.yml
+          git rm -f fork-update.patch
           git add -A
           git commit -m "feat: rename to YuQiao IME with fork releases and auto build"
           git push origin HEAD:feat/bilingual-dual-row-input
-
-      - name: Trigger fork APK build
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run build-release-fork.yml --ref feat/bilingual-dual-row-input
