@@ -1,0 +1,163 @@
+name: Build and Release YuQiao APK
+
+# 语桥输入法（fork）自动构建发布：
+# - push 到默认功能分支（源码改动）→ 构建并发布；
+# - 上游同步 workflow 合并更新后 repository_dispatch(upstream-synced) → 构建并发布；
+# - 也可以手动 workflow_dispatch。
+on:
+  push:
+    branches:
+      - feat/bilingual-dual-row-input
+  repository_dispatch:
+    types: [upstream-synced]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: yuqiao-release-build
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch with submodules
+        uses: actions/checkout@v4
+        with:
+          ref: feat/bilingual-dual-row-input
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install NDK and build tools
+        run: |
+          sdkmanager "ndk;29.0.14206865"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build
+
+      - name: Cache native deps
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/src/main/jni/onnxruntime
+            app/src/main/jniLibs/**/libonnxruntime.so
+          key: native-${{ runner.os }}-${{ hashFiles('app/build-logic/tasks-native.gradle.kts') }}
+          restore-keys: |
+            native-${{ runner.os }}-
+
+      - name: Download native deps (ONNX Runtime)
+        run: ./gradlew downloadOnnx --no-daemon
+
+      - name: Cache CMake build
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/.cxx
+            app/src/main/jni/boost
+            app/src/main/jni/boost-*.tar.xz
+          key: cmake-${{ runner.os }}-${{ hashFiles('app/src/main/jni/CMakeLists.txt') }}
+          restore-keys: |
+            cmake-${{ runner.os }}-
+
+      - name: Setup release signing keystore
+        env:
+          SIGNING_KEY_BASE64: ${{ secrets.YUQIAO_SIGNING_KEY_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.YUQIAO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.YUQIAO_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.YUQIAO_KEY_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_KEY_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing YUQIAO_* signing secrets. Add them in Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+          cat > app/keystore.properties <<EOF
+          keyBase64=${SIGNING_KEY_BASE64}
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+
+      - name: Compute fork version
+        id: version
+        run: |
+          set -euo pipefail
+          BASE_VERSION=$(grep -m1 -oP '^\s*versionName = "\K[^"]+' app/build.gradle.kts)
+          BASE_CODE=$(grep -m1 -oP '^\s*versionCode = \K[0-9]+' app/build.gradle.kts)
+          if [ -z "$BASE_VERSION" ] || [ -z "$BASE_CODE" ]; then
+            echo "::error::Cannot read upstream base version from app/build.gradle.kts"
+            exit 1
+          fi
+          VERSION_NAME="${BASE_VERSION}.${GITHUB_RUN_NUMBER}"
+          VERSION_CODE=$((BASE_CODE * 100 + GITHUB_RUN_NUMBER))
+          TAG="yuqiao-v${VERSION_NAME}"
+          echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Building YuQiao IME $VERSION_NAME ($VERSION_CODE) tag $TAG"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build signed release APK
+        run: |
+          ./gradlew assembleRelease --no-daemon \
+            -PversionName="${{ steps.version.outputs.name }}" \
+            -PversionCode="${{ steps.version.outputs.code }}"
+
+      - name: Collect versioned APKs
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          shopt -s nullglob
+          files=(app/build/outputs/apk/release/YuQiao-*.apk)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::No YuQiao release APK produced"
+            find app/build/outputs/apk -maxdepth 3 -type f | sort
+            exit 1
+          fi
+          for apk in "${files[@]}"; do
+            base=$(basename "$apk")
+            abi=$(echo "$base" | sed -E 's/^YuQiao-[0-9.]+(-full)?-(.+)\.apk$/\2/')
+            suffix=""
+            if [[ "$base" == *-full-* ]]; then suffix="-full"; fi
+            out="dist/YuQiao-${{ steps.version.outputs.name }}${suffix}-${abi}.apk"
+            cp "$apk" "$out"
+            echo "Collected $out"
+          done
+          ls -lh dist/
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: 语桥输入法 ${{ steps.version.outputs.name }}
+          body: |
+            语桥输入法（YuQiao IME）${{ steps.version.outputs.name }} 自动构建。
+
+            - 基于 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 的非官方修改版（GPLv3），原项目版权归 Cyletix 与贡献者所有。
+            - 本版提交：${{ github.sha }}
+            - 修改内容：双语双栏候选与译文上划/长按输出、离线词典/插件翻译/词典+插件、英/日/韩译文、翻译延迟/前 N 词设置、在线翻译自学习词库（语言方向+模型区分，可改名/搜索/编辑/多行添加/导入导出）、关于页来源声明。
+            - 安装包使用修改版自己的包名 `com.yuqiao.ime` 与独立签名；与原版 CyIME 包名不同，不能相互覆盖。
+            - 更新说明与源码：https://github.com/a917520/CyIME
+          files: dist/*.apk
+          overwrite: true
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
