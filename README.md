@@ -5,15 +5,16 @@
 </p>
 
 > [!NOTE]
-> **本仓库是非官方修改版（Fork）**
+> **语桥输入法（YuQiao IME）· 非官方修改版（Fork）**
 >
 > - **来源**：基于 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 的 `main`（`d989f28`）修改，非官方发布，不代表原作者；上游作者与贡献者保留其版权。本修改版同样按 **GPLv3** 提供源码，并保留上游的 [AI 使用声明](AI-NOTICE.md)。官方下载请到 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases)。
+> - **本修改版身份**：应用名 **语桥输入法**（YuQiao IME），包名 `com.yuqiao.ime`，使用独立的 release 签名与独立版本号（`基础版本.构建号`，例如 `1.16.13.1`），不与官方 CyIME 共用包名或签名，可并存安装、数据不自动继承。
 > - **双语双栏输入**：中文候选上方显示译文气泡、下方显示中文；点按上屏中文，在候选上向上滑（或展开「更多候选」页时长按）上屏译文。译文来源支持离线词典 / 插件翻译 / 词典 + 插件翻译；译文语言支持 English、日本語、한국어。展开候选也显示译文；模型翻译有可调启动延迟（0–1000 毫秒，默认 300），每次最多翻译前 N 个词（默认 20，可调 5–50）。
 > - **在线翻译自学习词库**：在线翻译返回译文时自动记录（不需要等输出），按语言方向 + 在线模型区分；查询最优先且无延迟。支持改名（仅显示别名，不影响模型标识和学习路径）、搜索、编辑原文/译文/语言、多行手动添加自定义词汇、导入/导出 TSV；模型词库名称下方显示实际模型与接口链接。输出译文时选中的中文原词照常进 Rime 用户词库学习。
+> - **关于页**：应用内「关于」已注明来源与原项目链接（Cyletix/CyIME）、原项目作者版权、本修改版新增功能与独立包名。
 > - **其它**：新增设置项与设置搜索项，并进入跨端备份；详细使用说明见 [docs/usage.md](docs/usage.md)。
-> - **自动同步**：本仓库默认分支 `feat/bilingual-dual-row-input` 保存以上修改；`.github/workflows/sync-bilingual-upstream.yml` 会定时把官方 `main` 合并进本分支（无冲突自动推送，有冲突则失败不推送，需要手动处理）。
-> - **安装包说明**：本仓库是个人修改版，不发布官方安装包；如需自行构建，请遵循 GPLv3 并注明来源与修改内容。官方包请从 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases) 下载。
-
+> - **自动同步与发布**：默认分支 `feat/bilingual-dual-row-input` 保存以上修改；`.github/workflows/sync-bilingual-upstream.yml` 定时把官方 `main` 合并进本分支（无冲突自动推送，有冲突则失败不推送，需要手动处理），合并成功后触发 `.github/workflows/build-release-fork.yml` 自动构建并签名 APK、发布到本仓库 [Releases](https://github.com/a917520/CyIME/releases)（tag 形如 `yuqiao-v1.16.13.1`）。应用内「检查更新」指向上游本仓库自己的 Releases，不再查询官方/魔搭的更新源。
+> - **安装包说明**：本仓库 Releases 发布的是语桥输入法修改版自己的签名安装包，不是 CyIME 官方包；按 GPLv3 注明来源与修改内容。官方包请从 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases) 下载。
 
 **CyIME** 是 Cyletix 开发的 Android 输入法，基于 [Rime](https://rime.im/) 引擎，fork自Xime。中文拼音九键双拼五笔笔画仓颉注音英日西俄法德意越，离线语音手写拍照OCR识别，另有给听障人士用的实时字幕。
 
