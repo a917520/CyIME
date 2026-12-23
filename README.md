@@ -4,6 +4,17 @@
   <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
+> [!NOTE]
+> **本仓库是非官方修改版（Fork）**
+>
+> - **来源**：基于 [Cyletix/CyIME](https://github.com/Cyletix/CyIME) 的 `main`（`d989f28`）修改，非官方发布，不代表原作者；上游作者与贡献者保留其版权。本修改版同样按 **GPLv3** 提供源码，并保留上游的 [AI 使用声明](AI-NOTICE.md)。官方下载请到 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases)。
+> - **双语双栏输入**：中文候选上方显示译文气泡、下方显示中文；点按上屏中文，在候选上向上滑（或展开「更多候选」页时长按）上屏译文。译文来源支持离线词典 / 插件翻译 / 词典 + 插件翻译；译文语言支持 English、日本語、한국어。展开候选也显示译文；模型翻译有可调启动延迟（0–1000 毫秒，默认 300），每次最多翻译前 N 个词（默认 20，可调 5–50）。
+> - **在线翻译自学习词库**：在线翻译返回译文时自动记录（不需要等输出），按语言方向 + 在线模型区分；查询最优先且无延迟。支持改名（仅显示别名，不影响模型标识和学习路径）、搜索、编辑原文/译文/语言、多行手动添加自定义词汇、导入/导出 TSV；模型词库名称下方显示实际模型与接口链接。输出译文时选中的中文原词照常进 Rime 用户词库学习。
+> - **其它**：新增设置项与设置搜索项，并进入跨端备份；详细使用说明见 [docs/usage.md](docs/usage.md)。
+> - **自动同步**：本仓库默认分支 `feat/bilingual-dual-row-input` 保存以上修改；`.github/workflows/sync-bilingual-upstream.yml` 会定时把官方 `main` 合并进本分支（无冲突自动推送，有冲突则失败不推送，需要手动处理）。
+> - **安装包说明**：本仓库是个人修改版，不发布官方安装包；如需自行构建，请遵循 GPLv3 并注明来源与修改内容。官方包请从 [Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases) 下载。
+
+
 **CyIME** 是 Cyletix 开发的 Android 输入法，基于 [Rime](https://rime.im/) 引擎，fork自Xime。中文拼音九键双拼五笔笔画仓颉注音英日西俄法德意越，离线语音手写拍照OCR识别，另有给听障人士用的实时字幕。
 
 ## 目标
