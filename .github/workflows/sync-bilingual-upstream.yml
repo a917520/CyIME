@@ -2,7 +2,8 @@ name: Sync upstream into bilingual branch
 
 # 这个工作流放在 fork 的默认分支（feat/bilingual-dual-row-input）。
 # 定时/手动运行：把 Cyletix/CyIME 的 main 合并进 feat/bilingual-dual-row-input 并推送；
-# 有冲突则失败、不推送。有新改动推送后，用 repository_dispatch 通知“Build and Release YuQiao APK”构建发布。
+# 有冲突则失败、不推送。只有官方新提交涉及 app/ 等构建输入时，才通知“Build and Release YuQiao APK”构建发布；
+# 纯文档/README workflow 等变化只同步源码，不触发构建。
 on:
   schedule:
     - cron: "0 18 * * *" # 每天 UTC 18:00 = 北京时间 02:00
@@ -49,13 +50,20 @@ jobs:
           if [ "$before" != "$after" ]; then
             git push origin feat/bilingual-dual-row-input
             echo "changed=true" >> "$GITHUB_OUTPUT"
+            if git diff --name-only "$before" "$after" | grep -Eq '^(app/|plugin-core/|plugins/|store/|gradle/|build\.gradle\.kts|settings\.gradle\.kts|gradle\.properties|gradlew$|gradlew\.bat$)'; then
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Only docs/config changed; skip APK build/release."
+              echo "build=false" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "No upstream changes; skip push/dispatch."
             echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "build=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Trigger fork APK build and release
-        if: steps.merge.outputs.changed == 'true'
+        if: steps.merge.outputs.build == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
