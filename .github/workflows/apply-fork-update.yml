@@ -1,0 +1,34 @@
+name: Apply fork source update (one-time)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feat/bilingual-dual-row-input
+          fetch-depth: 0
+
+      - name: Apply fork update patch
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --whitespace=nowarn fork-update.patch
+          git rm -f fork-update.patch .github/workflows/apply-fork-update.yml
+          git add -A
+          git commit -m "feat: rename to YuQiao IME with fork releases and auto build"
+          git push origin HEAD:feat/bilingual-dual-row-input
+
+      - name: Trigger fork APK build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build-release-fork.yml --ref feat/bilingual-dual-row-input
