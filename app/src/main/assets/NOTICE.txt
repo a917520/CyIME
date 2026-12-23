@@ -1,4 +1,10 @@
-NOTICE for CyIME
+NOTICE for 语桥输入法 (YuQiao IME)
+
+语桥输入法 is an unofficial modified version of CyIME (source: https://github.com/Cyletix/CyIME),
+maintained at https://github.com/a917520/CyIME . It adds bilingual dual-row candidates and an
+online-translation memory dictionary. It is not published or endorsed by the CyIME author.
+This modified version remains licensed under GNU GPL version 3; the original CyIME/Xime copyright
+and third-party notices below are retained.
 
 CyIME is an Android input method forked from Xime, maintained and developed by Cyletix.
 CyIME source: https://github.com/Cyletix/CyIME

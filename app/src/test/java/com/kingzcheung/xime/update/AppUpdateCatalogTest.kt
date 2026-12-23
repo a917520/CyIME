@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.update
 
+import com.kingzcheung.xime.ForkIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -145,7 +146,7 @@ class AppUpdateCatalogTest {
     @Test
     fun eachSourceFallsBackToTheOther() {
         val fromModelScope = AppUpdateCatalog.withMirror(AppUpdateCatalog.latest(modelscope, false, listOf("arm64-v8a"))!!, true)
-        assertEquals(listOf("https://github.com/Cyletix/CyIME/releases/download/1.15.47/CyIME-1.15.47-arm64-v8a.apk"),
+        assertEquals(listOf("https://github.com/a917520/CyIME/releases/download/1.15.47/CyIME-1.15.47-arm64-v8a.apk"),
             fromModelScope.asset!!.mirrors)
         val fromGitHub = AppUpdateCatalog.withMirror(AppUpdateCatalog.latest(releases, false, listOf("arm64-v8a"))!!, false)
         assertEquals(listOf(AppUpdateCatalog.modelscopeAssetUrl("1.14.156", "CyIME-1.14.156-arm64-v8a.apk")),
@@ -155,9 +156,28 @@ class AppUpdateCatalogTest {
     }
 
     @Test
-    fun domesticUsersOpenModelScope() {
-        assertEquals(AppUpdateCatalog.MODELSCOPE_PAGE, AppUpdateCatalog.releasesPage(domestic = true))
+    fun forkReleasePageIgnoresDomesticMirror() {
+        assertEquals(AppUpdateCatalog.RELEASES_PAGE, AppUpdateCatalog.releasesPage(domestic = true))
         assertEquals(AppUpdateCatalog.RELEASES_PAGE, AppUpdateCatalog.releasesPage(domestic = false))
+    }
+
+    @Test
+    fun forkReleaseTagAndAssetNamesParse() {
+        val list = "[" + release(
+            "yuqiao-v1.16.13.12",
+            asset("YuQiao-1.16.13.12-arm64-v8a.apk", 123456),
+            asset("YuQiao-1.16.13.12-universal.apk", 234567),
+        ) + "]"
+        val latest = AppUpdateCatalog.latest(list, full = false, abis = listOf("arm64-v8a"))!!
+        assertEquals("1.16.13.12", latest.version)
+        assertEquals("YuQiao-1.16.13.12-arm64-v8a.apk", latest.asset!!.name)
+        assertTrue(AppUpdateCatalog.isNewer("1.16.13.12", "1.16.13.0"))
+        assertTrue(AppUpdateCatalog.isNewer("1.16.14.1", "1.16.13.99"))
+        assertFalse(AppUpdateCatalog.isNewer("1.16.13.0", "1.16.13.0"))
+        assertEquals("1.16.13.12", AppUpdateCatalog.versionOfApk("YuQiao-1.16.13.12-arm64-v8a.apk"))
+        assertEquals(AppUpdateCatalog.RELEASES_PAGE, ForkIdentity.RELEASES_PAGE)
+        assertEquals("https://github.com/a917520/CyIME/releases/download/yuqiao-v1.16.13.12/YuQiao-1.16.13.12-arm64-v8a.apk",
+            AppUpdateCatalog.githubAssetUrl("yuqiao-v1.16.13.12", "YuQiao-1.16.13.12-arm64-v8a.apk"))
     }
 
     @Test

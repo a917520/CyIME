@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.ForkIdentity
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.theme.MaterialLevel
 import com.kingzcheung.xime.ui.theme.VisualStyles
@@ -92,9 +93,9 @@ object AppInfo {
     
     val dependencies = listOf(
         LicenseItem(
-            name = "CyIME(由 Cyletix 维护开发)",
+            name = "CyIME（原项目，由 Cyletix 维护开发）",
             license = "GPL-3.0",
-            url = "https://github.com/Cyletix/CyIME/blob/main/LICENSE"
+            url = ForkIdentity.LICENSE_URL
         ),
         LicenseItem(
             name = "librime",
@@ -217,14 +218,20 @@ fun AboutContent(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "CyIME",
+                            text = ForkIdentity.APP_NAME,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Text(
+                            text = "YuQiao IME · 基于 CyIME 的非官方双语双栏修改版",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Cyletix 维护开发的开源输入法。支持全拼、双拼、九键、十四键与自建合并键，以及五笔、仓颉、注音、日语、英文与拆字；提供本地手写、滑行输入、离线语音识别、拍照识字与实时字幕。核心打字与本地模型完全离线运行，在线语音、文本校正、翻译、剪贴板跨设备同步与更新检查仅在主动开启或触发时联网。基于 Rime 引擎，遵循 GNU GPLv3 开源协议。",
+                            text = "语桥输入法（YuQiao IME）是基于 Cyletix/CyIME 的非官方修改版，遵循 GNU GPLv3，原项目作者与贡献者保留其版权。原项目源码：github.com/Cyletix/CyIME 。\n本修改版新增：双语双栏候选（中文在上、译文气泡在下，点按上屏中文、上划或展开页长按输出译文）、三种译文来源（离线词典 / 插件翻译 / 词典 + 插件翻译）、英/日/韩译文、可调翻译延迟与展开前 N 词限额、在线翻译自学习词库（按语言方向与模型区分，可改名、搜索、编辑原文/译文/语言、多行添加自定义词汇、导入导出）。原项目的打字、离线语音、手写、拍照识字、实时字幕与 Rime 引擎来自 CyIME / Xime 及各自贡献者。",
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -269,9 +276,28 @@ fun AboutContent(
             SettingsSection(title = "项目与开源") {
                 AboutSettingsRow(
                     icon = Icons.TwoTone.Code,
+                    title = "原项目 CyIME（上游）",
+                    subtitle = "github.com/Cyletix/CyIME · Cyletix 维护开发",
+                    onClick = { uriHandler.openUri(ForkIdentity.UPSTREAM_URL) },
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 56.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
+                AboutSettingsRow(
+                    icon = Icons.TwoTone.Code,
                     title = "开源仓库",
-                    subtitle = "github.com/Cyletix/CyIME",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME") },
+                    subtitle = "github.com/a917520/CyIME · 语桥输入法修改版",
+                    onClick = { uriHandler.openUri(ForkIdentity.REPO_URL) },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -290,7 +316,7 @@ fun AboutContent(
                     icon = Icons.TwoTone.BugReport,
                     title = "GitHub Issues",
                     subtitle = "公开缺陷追踪与功能建议",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/issues") },
+                    onClick = { uriHandler.openUri(ForkIdentity.ISSUES_URL) },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -307,8 +333,8 @@ fun AboutContent(
                 )
                 AboutSettingsRow(
                     icon = Icons.TwoTone.PersonOutline,
-                    title = "开发者主页",
-                    subtitle = "Cyletix · github.com/Cyletix",
+                    title = "原作者主页",
+                    subtitle = "Cyletix · github.com/Cyletix（原项目）",
                     onClick = { uriHandler.openUri("https://github.com/Cyletix") },
                     trailing = {
                         Icon(
@@ -372,7 +398,7 @@ fun AboutContent(
                     icon = Icons.TwoTone.Description,
                     title = "使用文档",
                     subtitle = "查看在线功能说明与常见问题",
-                    onClick = { uriHandler.openUri("https://github.com/Cyletix/CyIME/blob/main/docs/usage.md") },
+                    onClick = { uriHandler.openUri(ForkIdentity.USAGE_URL) },
                     trailing = {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -603,7 +629,7 @@ fun PrivacyPolicyContent(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = "CyIME 隐私策略",
+                            text = "语桥输入法隐私策略（基于 CyIME）",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -636,7 +662,7 @@ fun PrivacyPolicyContent(
 
                         PrivacySection(
                             title = "开源可审计",
-                            content = "CyIME 基于 GNU GPLv3 协议开源，完整源代码公开于 GitHub，任何人均可通过源码核验上述本地存储与网络传输行为。"
+                            content = "语桥输入法是基于 CyIME 的非官方修改版，遵循 GNU GPLv3 协议开源，完整源代码公开于 GitHub（修改版仓库与上游原项目链接见「关于」页），任何人均可通过源码核验上述本地存储与网络传输行为。原项目的版权归 Cyletix 及贡献者所有。"
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))

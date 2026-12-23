@@ -3,6 +3,7 @@ package com.kingzcheung.xime.security
 import android.content.Context
 import android.content.pm.PackageManager
 import com.kingzcheung.xime.BuildConfig
+import com.kingzcheung.xime.ForkIdentity
 import java.security.MessageDigest
 
 /**
@@ -24,10 +25,11 @@ object InstallIntegrity {
      * 换了老用户就无法覆盖升级）。以后 F-Droid 等商店若用自己的密钥重签，把它的证书加到这里。
      */
     internal val OFFICIAL_CERTS: Set<String> = setOf(
-        "e0d419cbfc7715e0be5bd98e7e5a26ab7d147a67b15d0961797197e6c76c05e2",
+        // 语桥输入法修改版发布签名证书（原 CyIME 官方签名不再用于本修改版）。
+        "7678e476c12ab26f410c5cb87c281bbe376406fb001a5462442e3f9bb9b59fa5",
     )
 
-    const val DOWNLOAD_URL = "https://github.com/Cyletix/CyIME/releases"
+    const val DOWNLOAD_URL = ForkIdentity.RELEASES_PAGE
 
     enum class Result {
         /** 作者签名。 */

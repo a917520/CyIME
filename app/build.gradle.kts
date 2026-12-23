@@ -119,9 +119,9 @@ android {
 
     defaultConfig {
         // 安装身份（对外）与源码 namespace（内部）分离：
-        // applicationId 使用 CyIME 自己的包名，namespace 保留 com.kingzcheung.xime，
-        // 以便继续跟踪上游、避免大规模移动源码目录。
-        applicationId = "com.cyletix.cyime"
+        // 语桥输入法（YuQiao IME）是基于 CyIME 的非官方修改版，使用自己的包名；
+        // namespace 保留 com.kingzcheung.xime，以便继续跟踪上游、避免大规模移动源码目录。
+        applicationId = "com.yuqiao.ime"
         minSdk = libs.versions.androidMinSdk.get().toInt()
         targetSdk = libs.versions.androidTargetSdk.get().toInt()
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
@@ -325,7 +325,7 @@ android {
 }
 
 android.applicationVariants.all {
-    val appName = "CyIME"
+    val appName = "YuQiao"
     outputs.all {
         val abi = filters.find { it.filterType.toString() == "ABI" }?.identifier ?: "universal"
         val buildLabel = if (buildType.name == "debug") "-debug" else ""
@@ -333,6 +333,11 @@ android.applicationVariants.all {
         (this as BaseVariantOutputImpl).outputFileName = "$appName-$versionName$edition$buildLabel-$abi.apk"
     }
 }
+
+// 语桥输入法修改版版本：不占用官方版本号；基础版本仍跟随上游的 versionName/versionCode。
+// CI 会用 -PversionName / -PversionCode 覆盖为「基础版本.<run_number>」；本地调试版为「基础版本.0」。
+android.defaultConfig.versionName = "${android.defaultConfig.versionName ?: "0.0.0"}.0"
+android.defaultConfig.versionCode = (android.defaultConfig.versionCode ?: 0) * 100
 
 // Nightly 构建通过 androidComponents API 覆盖 versionCode/versionName
 androidComponents {
