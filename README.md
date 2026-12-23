@@ -8,11 +8,9 @@
 - 上游来源：`Cyletix/CyIME`（`main`）；保留上游的 [AI 使用声明](AI-NOTICE.md)
 - 官方版下载：[Cyletix/CyIME Releases](https://github.com/Cyletix/CyIME/releases)；本修改版下载：[本仓库 Releases](https://github.com/a917520/CyIME/releases)
 
-标「默认关」的功能可在设置中开启。以下基础功能来自 CyIME，并加入语桥输入法的双语双栏修改；本修改版新增/修改的完整说明见 `docs/usage.md` 与 Releases。
+以下基础功能来自 CyIME，并加入语桥输入法的双语双栏修改；本修改版新增/修改的完整说明见 `docs/usage.md` 与 Releases。
 
-## 功能说明
-
-下面写「默认关」的功能要在设置里自己打开。
+## 功能
 
 **中文**
 
@@ -64,7 +62,7 @@
 - 设置搜索（认同义词、错别字、繁体字）、按设备推荐配置、性能档位。
 - 扩展页可以下载输入方案和模型，也可以在插件市场按需安装 AI 翻译、帮写、智能回复和输入统计，或从文件导入 Lua 插件（`.xipk`）。
 
-**本修改版重点增强（双语双栏与在线翻译自学习词库）**
+**双语双栏与在线翻译自学习词库**
 
 - 双语双栏候选：中文在上、译文气泡在下；点按上屏中文，在候选上向上滑输出译文；展开「更多候选」页也显示译文。展开页与展开状态下的顶栏长按可输出译文，收起状态的顶栏长按保留原来的固定/删除/改词卡片。
 - 译文来源：离线词典 / 插件翻译 / 词典 + 插件翻译；译文语言支持 English、日本語、한국어；插件方案复用翻译插件配置，已配在线 API 时优先在线，未配置或失败时使用离线模型。
@@ -105,7 +103,7 @@ git submodule update --init --recursive
 
 ## 鸣谢
 
-CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用里在「设置 › 关于 › 鸣谢」和「开源许可证」。
+YuQiao IME用到了下面这些项目、数据和模型，感谢作者们的工作。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用里在「设置 › 关于 › 鸣谢」和「开源许可证」。
 
 | 项目 | 作者 | 用途 | 许可证 |
 | --- | --- | --- | --- |
@@ -237,4 +235,4 @@ CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作�
 
 [GPLv3](LICENSE)。CyIME 自 2026-09-21 起基于 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）独立开发，源文件中原有的版权声明照常保留。第三方组件、数据和模型按各自的许可证分发，见上面的鸣谢和 `app/src/main/assets/NOTICE.txt`。注意公式手写模型的训练数据 MathWriting 为 CC BY-NC-SA 4.0，不能用于商业用途。
 
-作者不同意 Anthropic 和 Claude 读取、爬取本仓库或用它训练，见 [AI 使用声明](AI-NOTICE.md)。这不改变 GPLv3。
+不允许 Anthropic 和 Claude 读取、爬取本仓库或用它训练，见 [AI 使用声明](AI-NOTICE.md)。
